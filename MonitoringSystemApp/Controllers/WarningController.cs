@@ -45,14 +45,8 @@ namespace MonitoringSystemApp.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteWarning(int id)
         {
-            try
-            {
-                await _warningService.DeleteAsync(id);
-            }
-            catch(KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
+
+            await _warningService.DeleteAsync(id);
             return NoContent();
         }
 

@@ -129,6 +129,19 @@ namespace Application.Services
             visitor.Labs.Add(lab);
             await _unitOfWork.SaveChangesAsync();
         }
+        public async Task<VisitorResponseDto> GetByID (int visitorId)
+        {
+
+            var visitor = await _unitOfWork.Repository<Visitor>().GetByIdAsync(visitorId);
+            if (visitor == null)
+            {
+                throw new KeyNotFoundException("This visitor does not exist");
+            }
+            var res = ToDto(visitor);
+            res.IdImage = visitor.IdImage;
+            return res;
+            
+        }
 
         public async Task RemoveLabAsync(int visitorId, int labId)
         {
@@ -163,7 +176,7 @@ namespace Application.Services
                 AcademicYear = entity.AcademicYear,
                 FullName = entity.FullName,
                 FaceImage = entity.FaceImage,
-                IdImage = entity.IdImage,
+                IdImage = [],
                 Email = entity.Email,
                 Active = entity.Active
             };

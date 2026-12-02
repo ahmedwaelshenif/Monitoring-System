@@ -21,19 +21,10 @@ namespace MonitoringSystemApp.Controllers
         public async Task<IActionResult> CreateEntryLog(
              [FromBody] EntryLogRequestDto request)
         {
-            try
-            {
+
                 await _entryLogService.CreateAsync(request);
                 return Ok("Entry log created successfully.");
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
+
         }
 
 

@@ -30,16 +30,10 @@ namespace MonitoringSystemApp.Controllers
         public async Task<ActionResult<RegistrationResponseDto>> GetbyId(int id)
         {
             
-            try
-            {
+
               var result = await _RegistrationRequestService.GetByIdAsync(id);
               return Ok(result);
 
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
         }
 
         [HttpGet("search")]
@@ -52,17 +46,13 @@ namespace MonitoringSystemApp.Controllers
 
 
         [HttpPost("")]
+        [RequestSizeLimit(10 * 1024 * 1024)]
         public async Task<ActionResult> Add([FromForm] RegistrationRequestDto request)
         {
-            try
-            {
+
                 await _RegistrationRequestService.CreateAsync(request);
-                return Ok();
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { Message = ex.Message });
-            }
+
+
 
             
         }
@@ -71,36 +61,17 @@ namespace MonitoringSystemApp.Controllers
         [HttpPatch("reject/{id}")]
         public async Task<IActionResult> RejectRegistrationRequest(int id)
         {
-            try
-            {
-                await _RegistrationRequestService.RejectAsync(id);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+
+            await _RegistrationRequestService.RejectAsync(id);
             return NoContent();
         }
 
         [HttpPatch("approve/{id}")]
         public async Task<IActionResult> ApproveRegistrationRequest(int id, [FromBody] List<int>LabIds)
         {
-            try
-            {
-                await _RegistrationRequestService.AcceptAsync(id, LabIds);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+            
+            await _RegistrationRequestService.AcceptAsync(id, LabIds);
+            
             return NoContent();
         }
 

@@ -28,14 +28,9 @@ namespace MonitoringSystemApp.Controllers
         public async Task<IActionResult> UpdateLab(int id, [FromBody] UpdateLabDto dto)
         {
 
-            try
-            {
-                await _labService.UpdateAsync(id, dto);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
+
+            await _labService.UpdateAsync(id, dto);
+
             return NoContent();
         }
 

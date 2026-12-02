@@ -49,11 +49,11 @@ namespace Application.Services
                 throw new InvalidOperationException("This Email already has access to the permitted labs.");
 
 
-            var requests = await _unitOfWork.Repository<Registration_Request>().GetAllAsync(r => r.MemberId == request.MemberId && r.status== RequestStatus.Pending);
-            foreach(var item in requests){
-                _unitOfWork.Repository<Registration_Request>().Delete(item);
-            }
+            await ValidateImageAsync(request.FaceImage, "Face Image");
+            await ValidateImageAsync(request.IdImage, "Id Image");
 
+            var requests = await _unitOfWork.Repository<Registration_Request>().GetAllAsync(r =>  (r.Email==request.Email) && r.status== RequestStatus.Pending);
+            _unitOfWork.Repository<Registration_Request>().DeleteRange(requests);
             Registration_Request req = await ToEnity(request);
             await _unitOfWork.Repository<Registration_Request>().AddAsync(req);
             await _unitOfWork.SaveChangesAsync();
@@ -72,9 +72,9 @@ namespace Application.Services
 
 
 
-            var exists = await _unitOfWork.Repository<Visitor>().AnyAsync(v => v.MemberId == request.MemberId);
+            var exists = await _unitOfWork.Repository<Visitor>().AnyAsync(v => v.MemberId == request.MemberId || v.Email==request.Email);
             if (exists)
-                throw new InvalidOperationException($"A member with MemberId {request.MemberId} already exists.");
+                throw new InvalidOperationException($"This member is already register");
 
             Visitor visitor = await RequestToVisitor(request, LabIds);
             request.status = RequestStatus.Accepted;
@@ -174,7 +174,9 @@ namespace Application.Services
                 throw new KeyNotFoundException($"Registration request with id {id} is not found.");
 
             }
-            return entity != null ? ToDto(entity) : null;
+            var res = ToDto(entity);
+            res.IdImage = entity.IdImage;
+            return res;
         }
 
         public async Task<PagedResponseDto<RegistrationResponseDto>> SearchAsync(RegistrationRequestFilterDto request)
@@ -198,6 +200,40 @@ namespace Application.Services
         }
 
         // Helper Methods
+
+        private const long MaxImageSize = 5 * 1024 * 1024;
+
+        private static async Task ValidateImageAsync(
+            IFormFile? file,
+            string fieldName)
+        {
+            if (file is null || file.Length == 0)
+                throw new InvalidOperationException($"{fieldName} is required.");
+
+            if (file.Length > MaxImageSize)
+                throw new InvalidOperationException($"{fieldName} must be 5 MB or smaller.");
+
+            // Check the file's actual bytes, not its user-supplied ContentType.
+            var signature = new byte[8];
+
+            await using var stream = file.OpenReadStream();
+            var bytesRead = await stream.ReadAsync(signature.AsMemory(0, signature.Length));
+
+            var isPng =
+                bytesRead >= 8 &&
+                signature.AsSpan(0, 8).SequenceEqual(
+                    new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });
+
+            var isJpeg =
+                bytesRead >= 3 &&
+                signature[0] == 0xFF &&
+                signature[1] == 0xD8 &&
+                signature[2] == 0xFF;
+
+            if (!isPng && !isJpeg)
+                throw new InvalidOperationException(
+                    $"{fieldName} must contain a valid JPEG or PNG image.");
+        }
         private async Task<Registration_Request> ToEnity(RegistrationRequestDto dto)
         {
             Registration_Request ret = new();
@@ -222,7 +258,7 @@ namespace Application.Services
             ret.AcademicYear = entity.AcademicYear;
             ret.Email = entity.Email;
             ret.FaceImage = entity.FaceImage;
-            ret.IdImage = entity.IdImage;
+            ret.IdImage = [];
             ret.FullName = entity.FullName;
             ret.MemberId = entity.MemberId;
             ret.Id = entity.Id;

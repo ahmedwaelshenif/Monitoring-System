@@ -51,27 +51,17 @@ namespace MonitoringSystemApp.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> SoftDelete(int id)
         {
-            try {
-                await _visitorService.SetActiveStatusAsync(id,false);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
+
+            await _visitorService.SetActiveStatusAsync(id,false);
             return NoContent();
         }
 
         [HttpPut("{id}/restore")]
         public async Task<IActionResult> Restore(int id)
         {
-            try
-            {
-                await _visitorService.SetActiveStatusAsync(id, true);
-            }
-            catch(KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
+
+            await _visitorService.SetActiveStatusAsync(id, true);
+            
             return NoContent();
         }
 
@@ -79,58 +69,43 @@ namespace MonitoringSystemApp.Controllers
         [HttpDelete("{id}/permanent")]
         public async Task<IActionResult> PermanentDelete(int id)
         {
-            try
-            {
-                await _visitorService.PermanentDeleteAsync(id);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
+
+            await _visitorService.PermanentDeleteAsync(id);
+            
             return NoContent();
         }
 
         [HttpPost("{visitorId}/labs/{labId}")]
         public async Task<IActionResult> AddLab(int visitorId, int labId)
         {
-            try
-            {
-                await _visitorService.AddLabAsync(visitorId, labId);
-                return NoContent();
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+
+            await _visitorService.AddLabAsync(visitorId, labId);
+            return NoContent();
+
         }
 
         [HttpDelete("{visitorId}/labs/{labId}")]
         public async Task<IActionResult> RemoveLab(int visitorId, int labId)
         {
-            try
-            {
-                await _visitorService.RemoveLabAsync(visitorId, labId);
-                return NoContent();
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+
+            await _visitorService.RemoveLabAsync(visitorId, labId);
+            return NoContent();
+
         }
 
-        [HttpGet("{labId}")]
+        [HttpGet("Lab/{labId}")]
 
         public async Task<IActionResult> GetVisitorsbyLab(int labId, [FromQuery] PagedRequestDto pagination )
         {
             var result = await _visitorService.GetVisitorsbyLab(labId, pagination);
+            return Ok(result);
+
+        }
+        [HttpGet("{Id}")]
+
+        public async Task<IActionResult> GetById(int Id )
+        {
+            var result = await _visitorService.GetByID(Id);
             return Ok(result);
 
         }

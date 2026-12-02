@@ -38,31 +38,18 @@ namespace MonitoringSystemApp.Controllers
         [HttpPost("create")]
         public async Task<IActionResult> CreateAccount(DashboardAccountRequestDto acc)
         {
-            try
-            {
-                await _DashboardAccountService.CreateAsync(acc);
-            }
-            catch (Exception ex) { 
-                return BadRequest(new { message = ex.Message });
-            }
+
+            await _DashboardAccountService.CreateAsync(acc);
+
             return NoContent();
         }
 
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteAccount(int id)
         {
-            try
-            {
-                await _DashboardAccountService.DeleteAsync(id);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
+
+            await _DashboardAccountService.DeleteAsync(id);
+
             return NoContent();
         }
 
@@ -70,18 +57,9 @@ namespace MonitoringSystemApp.Controllers
         public async Task<IActionResult> DeactivateAccount(int id)
         {
 
-            try
-            {
-                await _DashboardAccountService.SetActiveStatusAsync(id,false);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+
+            await _DashboardAccountService.SetActiveStatusAsync(id,false);
+
             return NoContent();
         }
 
@@ -89,18 +67,8 @@ namespace MonitoringSystemApp.Controllers
         public async Task<IActionResult> ActivateAccount(int id)
         {
 
-            try
-            {
-                await _DashboardAccountService.SetActiveStatusAsync(id, true);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+
+            await _DashboardAccountService.SetActiveStatusAsync(id, true);
             return NoContent();
         }
 
@@ -108,18 +76,10 @@ namespace MonitoringSystemApp.Controllers
         public async Task<IActionResult> UpdateAccount(int id, [FromBody] UpdateDashboardAccountDto dto)
         {
 
-            try
-            {
-                await _DashboardAccountService.UpdateAsync(id, dto);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+        
+            
+            await _DashboardAccountService.UpdateAsync(id, dto);
+            
             return NoContent();
         }
 

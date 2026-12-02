@@ -19,5 +19,8 @@ namespace Application.Interfaces.Services
         Task RemoveLabAsync(int memberId, int LabId);
         Task<PagedResponseDto<VisitorResponseDto>> GetVisitorsbyLab(int id, PagedRequestDto pagination);
 
+        Task<VisitorResponseDto> GetByID(int visitorId);
+
+
     }
 }

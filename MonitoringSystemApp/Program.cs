@@ -9,8 +9,11 @@ using Infrastructure.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using MonitoringSystemApp.Controllers;
+using MonitoringSystemApp.Errors;
 
 var builder = WebApplication.CreateBuilder(args);
+
+
 
 // Add services to the container.
 
@@ -74,6 +77,10 @@ builder.Services.AddScoped<IPasswordHasher<DashboardAccount>,
 builder.Services.AddHostedService<
     LogRotationBackgroundService>();
 
+// ExceptionHandler
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+builder.Services.AddProblemDetails();
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment() && builder.Configuration.GetValue("SeedData:Enabled", true))
@@ -92,6 +99,8 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+
+app.UseExceptionHandler();
 
 app.UseHttpsRedirection();
 
