@@ -4,6 +4,7 @@ using Application.DTOs.ResponseDtos;
 using Application.Interfaces.Repositories;
 using Application.Interfaces.Services;
 using Application.Specifications;
+using DocumentFormat.OpenXml.Drawing;
 using DocumentFormat.OpenXml.Vml.Office;
 using Domain.Entities;
 using Domain.Enums;
@@ -13,6 +14,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Net.NetworkInformation;
 using System.Text;
 
@@ -156,11 +158,12 @@ namespace Application.Services
         {
             var result = await _unitOfWork.Repository<Registration_Request>().GetPagedAsync(
                 pageNumber,
-                pageSize);
+                pageSize,
+                GetAllRequestsSelector());
 
             return new PagedResponseDto<RegistrationResponseDto>
             {
-                Items = result.Items.Select(ToDto),
+                Items = result.Items,
                 PageNumber = pageNumber,
                 PageSize = pageSize,
                 TotalCount = result.TotalCount
@@ -169,15 +172,15 @@ namespace Application.Services
 
         public async Task<RegistrationResponseDto?> GetByIdAsync(int id)
         {
-            Registration_Request? entity = await _unitOfWork.Repository<Registration_Request>().GetByIdAsync(id);
-            if (entity == null)
+            var spec = new RegistrationRequestFilterDto { Id = id };
+            var ret = await _unitOfWork.Repository<Registration_Request>().
+                GetProjectedEntityWithSpecAsync(new RequestSpecification(spec),GetRequestDetailSelector());
+            if (ret == null)
             {
                 throw new KeyNotFoundException($"Registration request with id {id} is not found.");
 
             }
-            var res = ToDto(entity);
-            res.IdImage = entity.IdImage;
-            return res;
+            return ret;
         }
 
         public async Task<PagedResponseDto<RegistrationResponseDto>> SearchAsync(RegistrationRequestFilterDto request)
@@ -186,14 +189,14 @@ namespace Application.Services
 
 
             var requests = await _unitOfWork.Repository<Registration_Request>()
-                .ListAsync(specification);
+                .ListAsync(specification,GetAllRequestsSelector());
 
             var totalCount = await _unitOfWork.Repository<Registration_Request>()
                 .CountAsync(specification);
 
             return new PagedResponseDto<RegistrationResponseDto>
             {
-                Items = requests.Select(ToDto).ToList(),
+                Items = requests,
                 PageNumber = request.PageNumber,
                 PageSize = request.PageSize,
                 TotalCount = totalCount
@@ -202,6 +205,34 @@ namespace Application.Services
 
         // Helper Methods
 
+
+        private static Expression<Func<Registration_Request, RegistrationResponseDto>> GetAllRequestsSelector()
+        {
+            return a => new RegistrationResponseDto
+            {
+                AcademicYear = a.AcademicYear,
+                Email = a.Email,
+                FaceImage = a.FaceImage,
+                MemberId = a.MemberId,
+                status = a.status,
+                SubmittedAt = a.SubmittedAt
+            };
+        }
+        private static Expression<Func<Registration_Request, RegistrationResponseDto>> GetRequestDetailSelector()
+        {
+            return a => new RegistrationResponseDto
+            {
+                AcademicYear = a.AcademicYear,
+                Email = a.Email,
+                FaceImage = a.FaceImage,
+                MemberId = a.MemberId,
+                status = a.status,
+                SubmittedAt = a.SubmittedAt,
+                IdImage = a.IdImage,
+                FullName=a.FullName,
+                Id=a.Id
+            };
+        }
         private const long MaxImageSize = 5 * 1024 * 1024;
 
         private static async Task ValidateImageAsync(

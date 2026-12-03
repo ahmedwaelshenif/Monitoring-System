@@ -20,6 +20,8 @@ namespace Application.DTOs.RequestDtos
 
         public bool? Active { get; set; } = true;
 
+        public int? labId { get; set; }
+
 
 
     }

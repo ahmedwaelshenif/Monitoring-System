@@ -3,11 +3,13 @@ using Application.DTOs.ResponseDtos;
 using Application.Interfaces.Repositories;
 using Application.Interfaces.Services;
 using Application.Specifications;
+using DocumentFormat.OpenXml.Vml.Office;
 using Domain.Entities;
 using Domain.Enums;
 using Microsoft.AspNetCore.Http.HttpResults;
 using System;
 using System.Collections.Generic;
+using System.Linq.Expressions;
 using System.Text;
 
 namespace Application.Services
@@ -85,12 +87,12 @@ namespace Application.Services
         public async Task<PagedResponseDto<WarningResponseDto>> SearchAsync(WarningFilterDto filter)
         {
             var specifications = new WarningSpecification(filter);
-            var warnings = await _unitOfWork.Repository<Warning>().ListAsync(specifications);
+            var warnings = await _unitOfWork.Repository<Warning>().ListAsync(specifications, GetWarningSelector());
             int totalCount = await _unitOfWork.Repository<Warning>().CountAsync(specifications);
 
             return new PagedResponseDto<WarningResponseDto>
             {
-                Items = warnings.Select(ToDto).ToList(),
+                Items = warnings,
                 TotalCount = totalCount,
                 PageNumber = filter.PageNumber,
                 PageSize = filter.PageSize
@@ -99,6 +101,16 @@ namespace Application.Services
         }
 
         //Helper Methods
+
+        private static Expression<Func<Warning, WarningResponseDto>> GetWarningSelector()
+        {
+            return a => new WarningResponseDto
+            {
+                Id = a.Id,
+                LabId = a.LabId,
+                warning = a.warning
+            };
+        }
         public WarningResponseDto ToDto (Warning entity)
         {
             WarningResponseDto res = new();

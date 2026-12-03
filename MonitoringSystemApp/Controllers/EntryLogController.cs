@@ -62,48 +62,8 @@ namespace MonitoringSystemApp.Controllers
             }
         }
 
-        
-        [HttpDelete("{id:int}")]
-        public async Task<IActionResult> DeleteEntryLog(int id)
-        {
-            try
-            {
-                await _entryLogService.DeleteAsync(id);
-                return NoContent();
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
-        }
 
-        [HttpDelete("Range")]
-        public async Task<IActionResult> DeleteEntryLogsWithinDateRange([FromQuery] EntryLogDeleteDto dto)
-        {
-            try
-            {
-                await _entryLogService.DeleteLogsByDateRange(dto);
-                return NoContent();
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-        }
 
-        [HttpDelete("Oldest")]
-        public async Task<IActionResult> DeleteOldestEntryLogs([FromQuery] int cnt)
-        {
-            try
-            {
-                await _entryLogService.DeleteOldestLogs(cnt);
-                return NoContent();
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-        }
 
         [HttpGet("count/accepted")]
         public async Task<IActionResult> GetAcceptedCount(DateOnly date)

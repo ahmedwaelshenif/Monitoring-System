@@ -29,7 +29,10 @@ namespace Application.Specifications
                  m.Active == dto.Active.Value)&&
 
                 (!dto.MemberId.HasValue ||
-                 m.MemberId == dto.MemberId.Value)
+                 m.MemberId == dto.MemberId.Value) &&
+
+                 (!dto.labId.HasValue ||
+                   m.Labs.Any(l => l.Id == dto.labId.Value))
             );
 
 

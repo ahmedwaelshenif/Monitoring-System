@@ -5,12 +5,14 @@ using Application.Interfaces.Repositories;
 using Application.Interfaces.Services;
 using Application.Specifications;
 using ClosedXML.Excel;
+using DocumentFormat.OpenXml.Vml.Office;
 using Domain.Entities;
 using Domain.Enums;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Net.NetworkInformation;
 using System.Text;
 using System.Threading.Tasks;
@@ -39,17 +41,6 @@ namespace Application.Services
             await _unitOfWork.SaveChangesAsync();
         }
 
-        public async Task DeleteAsync(int id)
-        {
-            EntryLog? entity = await _unitOfWork.Repository<EntryLog>().GetByIdAsync(id);
-            if (entity == null)
-            {
-                throw new KeyNotFoundException($"log with id {id} is not found");
-            }
-            _unitOfWork.Repository<EntryLog>().Delete(entity);
-            await _unitOfWork.SaveChangesAsync();
-
-        }
 
         public async Task<PagedResponseDto<EntryLogResponseDto>> GetAllAsync(int pageNumber, int pageSize)
         {
@@ -109,45 +100,17 @@ namespace Application.Services
         public async Task<PagedResponseDto<EntryLogResponseDto>> SearchAsync(EntryLogFilterDto request)
         {
             var specification = new EntryLogSpecification(request);
-            var logs=await _unitOfWork.Repository<EntryLog>().ListAsync(specification);
+            var logs=await _unitOfWork.Repository<EntryLog>().ListAsync(specification, GetlogSelector());
             int totalCount=await _unitOfWork.Repository<EntryLog>().CountAsync(specification);
             return new PagedResponseDto<EntryLogResponseDto>
             {
-                Items = logs.Select(ToDto).ToList(),
+                Items = logs,
                 TotalCount = totalCount,
                 PageNumber = request.PageNumber,
                 PageSize = request.PageSize
             };
         }
 
-        public async Task DeleteLogsByDateRange(EntryLogDeleteDto request)
-        {
-            if (!request.StartDate.HasValue || !request.EndDate.HasValue)
-                throw new ArgumentException("Both StartDate and EndDate are required.");
-            if (request.EndDate < request.StartDate)
-                throw new ArgumentException("EndDate cannot be earlier than StartDate.");
-
-            var specification = new DeleteLogsSpecification(request);
-            
-            var logs = await _unitOfWork.Repository<EntryLog>().ListAsync(specification);
-
-            _unitOfWork.Repository<EntryLog>().DeleteRange(logs);
-            await _unitOfWork.SaveChangesAsync();
-        }
-        public async Task DeleteOldestLogs(int cnt)
-        {
-  
-            if (cnt <= 0)
-                throw new ArgumentException("Number of logs must be greater than zero.");
-
-
-            var specification = new DeleteLogsSpecification(new EntryLogDeleteDto { Cnt=cnt});
-            
-            var logs = await _unitOfWork.Repository<EntryLog>().ListAsync(specification);
-
-            _unitOfWork.Repository<EntryLog>().DeleteRange(logs);
-            await _unitOfWork.SaveChangesAsync();
-        }
 
 
 
@@ -160,10 +123,11 @@ namespace Application.Services
             if (toDate < fromDate)
                 throw new ArgumentException ("toDate can't be earlier than fromDate.");
 
-            var spec = new AttendanceExportSpecification(fromDate, toDate, labId);
-            var logs = await _unitOfWork.Repository<EntryLog>().ListAsync(spec);
+            var spec = new EntryLogSpecification(new EntryLogFilterDto 
+            {StartDate =fromDate, EndDate = toDate,LabId= labId }
+            );
+            var logs = await _unitOfWork.Repository<EntryLog>().ListAsync(spec, ExportAttendanceSelector());
 
-            var orderedLogs = logs.OrderBy(l => l.EventTime).ToList();
 
             using var workbook = new XLWorkbook();
             var worksheet = workbook.Worksheets.Add("Attendance Report");
@@ -186,14 +150,13 @@ namespace Application.Services
             // Populate Data (Starting Row 5)
             int row = 5;
             int index = 1;
-            foreach (var log in orderedLogs)
+            foreach (var log in logs)
             {
                 worksheet.Cell(row, 1).Value = index++;
                 worksheet.Cell(row, 2).Value = log.EventTime.ToString("yyyy-MM-dd HH:mm:ss");
-                worksheet.Cell(row, 3).Value = log.Visitor?.MemberId.ToString() ?? "N/A";
-                worksheet.Cell(row, 4).Value = log.Visitor?.FullName ?? "Unknown";
-                worksheet.Cell(row, 5).Value = log.Visitor?.AcademicYear.ToString() ?? "-";
-                worksheet.Cell(row, 6).Value = log.Lab?.Name ?? "N/A";
+                worksheet.Cell(row, 3).Value = log.MemberId.ToString() ?? "N/A";
+                worksheet.Cell(row, 4).Value = log.VisitorName ?? "Unknown";
+                worksheet.Cell(row, 6).Value = log.LabName ?? "N/A";
                 worksheet.Cell(row, 7).Value = log.Status.ToString();
                 // Alternating row styling
                 if (row % 2 == 0)
@@ -254,6 +217,35 @@ namespace Application.Services
 
 
         //Helper Methods
+
+        private static Expression<Func<EntryLog, EntryLogResponseDto>> GetlogSelector()
+        {
+            return a => new EntryLogResponseDto
+            {
+                Id = a.Id,
+                EventTime = a.EventTime,
+                LabId = a.LabId,
+                LabName = a.Lab.Name,
+                VisitorId = a.VisitorId,
+                MemberId = a.Visitor.MemberId,
+                VisitorName = a.Visitor.FullName,
+                Status = a.Status,
+                FaceImage = a.Visitor.FaceImage
+            };
+        }
+        private static Expression<Func<EntryLog, EntryLogResponseDto>> ExportAttendanceSelector()
+        {
+            return a => new EntryLogResponseDto
+            {
+                Id = a.Id,
+                EventTime = a.EventTime,
+                LabId = a.LabId,
+                LabName = a.Lab.Name,
+                VisitorId = a.VisitorId,
+                MemberId = a.Visitor.MemberId,
+                VisitorName = a.Visitor.FullName,
+            };
+        }
         public EntryLog ToEntity(EntryLogRequestDto req)
         {
             return new EntryLog

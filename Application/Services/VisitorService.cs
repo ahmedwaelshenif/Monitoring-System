@@ -5,10 +5,12 @@ using Application.Interfaces.Repositories;
 using Application.Interfaces.Services;
 using Application.Specifications;
 using DocumentFormat.OpenXml.Office2010.Excel;
+using DocumentFormat.OpenXml.Vml.Office;
 using Domain.Entities;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Text;
 
 namespace Application.Services
@@ -35,15 +37,10 @@ namespace Application.Services
 
         public async Task<PagedResponseDto<VisitorResponseDto>> GetAllAsync(int pageNumber, int pageSize,bool active)
         {
-            var result = await _unitOfWork.Repository<Visitor>().GetPagedAsync(pageNumber, pageSize,m=>m.Active==active);
+            var filter = new VisitorFilterDto { PageNumber = pageNumber, PageSize = pageSize, Active = active };
+            var result = await SearchAsync(filter);
 
-            return new PagedResponseDto<VisitorResponseDto>
-            {
-                Items = result.Items.Select(ToDto),
-                PageNumber = pageNumber,
-                PageSize = pageSize,
-                TotalCount = result.TotalCount
-            };
+            return result;
         }
 
 
@@ -79,37 +76,37 @@ namespace Application.Services
             var specification = new VisitorSpecification(request);
 
             var visitor = await _unitOfWork.Repository<Visitor>()
-                .ListAsync(specification);
+                .ListAsync(specification, GetVisitorsSelector());
 
             var totalCount = await _unitOfWork.Repository<Visitor>()
                 .CountAsync(specification);
 
             return new PagedResponseDto<VisitorResponseDto>
             {
-                Items = visitor.Select(ToDto).ToList(),
+                Items = visitor,
                 PageNumber = request.PageNumber,
                 PageSize = request.PageSize,
                 TotalCount = totalCount
             };
         }
 
-        public async Task<PagedResponseDto<VisitorResponseDto>> GetVisitorsbyLab(int id, PagedRequestDto pagination)
+        public async Task<PagedResponseDto<VisitorResponseDto>> GetVisitorsbyLab(int Labid, PagedRequestDto pagination)
         {
-            var visitors = await _unitOfWork.Repository<Visitor>().ListAsync(new VisitorByLabSpecification(id, pagination.PageNumber, pagination.PageSize));
-            int totalCount = await _unitOfWork.Repository<Visitor>().CountAsync(new VisitorByLabSpecification(id, pagination.PageNumber, pagination.PageSize));
-            return new PagedResponseDto<VisitorResponseDto>
-            {
-                Items = visitors.Select(ToDto).ToList(),
-                TotalCount = totalCount,
-                PageNumber = pagination.PageNumber,
-                PageSize = pagination.PageSize
-            };
+            var filter =
+                        new VisitorFilterDto { labId = Labid, PageNumber = pagination.PageNumber, PageSize = pagination.PageSize };
+
+            var res = await SearchAsync(filter);
+            return res;
         }
 
         public async Task AddLabAsync(int visitorId, int labId)
         {
 
-            var visitor = await _unitOfWork.Repository<Visitor>().GetEntityWithSpecAsync(new VisitorWithLabsSpecification(visitorId));
+            var visitor = await _unitOfWork.Repository<Visitor>().GetEntityWithSpecAsync(
+            new VisitorSpecification(
+                new VisitorFilterDto { Id = visitorId},
+                l=>l.Labs
+            ));
             if (visitor == null)
                 throw new KeyNotFoundException("Member doesn't exist");
 
@@ -132,22 +129,24 @@ namespace Application.Services
         }
         public async Task<VisitorResponseDto> GetByID (int visitorId)
         {
-
-            var visitor = await _unitOfWork.Repository<Visitor>().GetByIdAsync(visitorId);
+            VisitorSpecification spec = new(new VisitorFilterDto { Id = visitorId },l=>l.Labs);
+            VisitorResponseDto ?visitor = await _unitOfWork.Repository<Visitor>().GetProjectedEntityWithSpecAsync(spec,GetVisitorDetailsSelector());
             if (visitor == null)
             {
                 throw new KeyNotFoundException("This visitor does not exist");
             }
-            var res = ToDto(visitor);
-            res.IdImage = visitor.IdImage;
-            return res;
+            return visitor;
             
         }
 
         public async Task RemoveLabAsync(int visitorId, int labId)
         {
 
-            var visitor = await _unitOfWork.Repository<Visitor>().GetEntityWithSpecAsync(new VisitorWithLabsSpecification(visitorId));
+            var visitor = await _unitOfWork.Repository<Visitor>().GetEntityWithSpecAsync(
+                new VisitorSpecification(
+                    new VisitorFilterDto { Id=visitorId },
+                    l=>l.Labs
+                ));
             if (visitor == null)
                 throw new KeyNotFoundException("Member doesn't exist");
 
@@ -165,6 +164,33 @@ namespace Application.Services
         }
 
         // Helper Methods
+
+        private static Expression<Func<Visitor, VisitorResponseDto>> GetVisitorsSelector()
+        {
+            return a => new VisitorResponseDto
+            {
+               
+                MemberId = a.MemberId,
+                AcademicYear = a.AcademicYear,
+                FaceImage = a.FaceImage,
+                Email = a.Email,
+                Active = a.Active
+            };
+        }
+        private static Expression<Func<Visitor, VisitorResponseDto>> GetVisitorDetailsSelector()
+        {
+            return a => new VisitorResponseDto
+            {
+                Id = a.Id,
+                MemberId = a.MemberId,
+                AcademicYear = a.AcademicYear,
+                FullName = a.FullName,
+                FaceImage = a.FaceImage,
+                IdImage = a.IdImage,
+                Email = a.Email,
+                Active = a.Active
+            };
+        }
         private VisitorResponseDto ToDto(Visitor entity)
         {
             if (entity == null)
