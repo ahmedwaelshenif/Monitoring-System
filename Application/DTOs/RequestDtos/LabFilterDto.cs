@@ -13,6 +13,9 @@ namespace Application.DTOs.RequestDtos
 
         public bool ?Active { get; set; } = true;
 
+        public int ? VisitorId { get; set; }
+        public int ? DashboardAccountId { get; set; }
+
 
 
     }

@@ -15,6 +15,9 @@ namespace Application.Specifications
         {
             AddCriteria(m =>
 
+                (!dto.Id.HasValue ||
+                 m.Id == dto.Id.Value) &&
+
                 (string.IsNullOrWhiteSpace(dto.Name) ||
                  m.FullName.Contains(dto.Name)) &&
 
@@ -25,7 +28,10 @@ namespace Application.Specifications
                  m.Role == dto.role.Value) &&
 
                  (!dto.IsActive.HasValue ||
-                 m.IsActive == dto.IsActive.Value)
+                 m.IsActive == dto.IsActive.Value) &&
+
+                 (!dto.LabId.HasValue ||
+                 m.Labs.Any(l => l.Id == dto.LabId.Value))
             );
 
             foreach (var include in includes)

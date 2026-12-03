@@ -4,9 +4,12 @@ using Application.DTOs.ResponseDtos;
 using Application.Interfaces.Repositories;
 using Application.Interfaces.Services;
 using Application.Specifications;
+using DocumentFormat.OpenXml.Office2010.Excel;
+using DocumentFormat.OpenXml.Office2016.Excel;
 using Domain.Entities;
 using System;
 using System.Collections.Generic;
+using System.Linq.Expressions;
 using System.Text;
 
 namespace Application.Services
@@ -28,11 +31,11 @@ namespace Application.Services
 
         public async Task<PagedResponseDto<LabResponseDto>> GetAllAsync(int pageNumber, int pageSize,bool active)
         {
-            var result = await _unitOfWork.Repository<Lab>().GetPagedAsync(pageNumber, pageSize, l=>l.Active==active);
+            var result = await _unitOfWork.Repository<Lab>().GetPagedAsync(pageNumber, pageSize, SelectLab(), l =>l.Active==active);
 
             return new PagedResponseDto<LabResponseDto>
             {
-                Items = result.Items.Select(ToDto),
+                Items = result.Items,
                 PageNumber = pageNumber,
                 PageSize = pageSize,
                 TotalCount = result.TotalCount
@@ -48,24 +51,27 @@ namespace Application.Services
             return ToDto(lab);
         }
 
+
+
         public async Task<PagedResponseDto<LabResponseDto>> SearchAsync(LabFilterDto request)
         {
             var specification = new LabSpecification(request);
 
             var labs = await _unitOfWork.Repository<Lab>()
-                .ListAsync(specification);
+                .ListAsync(specification,SelectLab());
 
             var totalCount = await _unitOfWork.Repository<Lab>()
                 .CountAsync(specification);
 
             return new PagedResponseDto<LabResponseDto>
             {
-                Items = labs.Select(ToDto).ToList(),
+                Items = labs,
                 PageNumber = request.PageNumber,
                 PageSize = request.PageSize,
                 TotalCount = totalCount
             };
         }
+
 
         public async Task UpdateAsync(int id, UpdateLabDto update)
         {
@@ -84,6 +90,7 @@ namespace Application.Services
             await _unitOfWork.SaveChangesAsync();
 
         }
+
 
         public async Task SoftDeleteAsync(int id)
         {
@@ -129,7 +136,8 @@ namespace Application.Services
 
         public async Task AddVisitorAsync(int labId, int memberId)
         {
-            var lab = await _unitOfWork.Repository<Lab>().GetEntityWithSpecAsync(new LabWithVisitorsSpecification(labId));
+            var specification = new LabSpecification(new LabFilterDto { Id = labId }, l => l.Visitors);
+            var lab = await _unitOfWork.Repository<Lab>().GetEntityWithSpecAsync(specification);
             if (lab == null)
                 throw new KeyNotFoundException("Lab doesn't exist");
 
@@ -151,7 +159,8 @@ namespace Application.Services
 
         public async Task RemoveVisitorAsync(int labId, int memberId)
         {
-            var lab = await _unitOfWork.Repository<Lab>().GetEntityWithSpecAsync(new LabWithVisitorsSpecification(labId));
+            var specification = new LabSpecification(new LabFilterDto { Id = labId }, l => l.Visitors);
+            var lab = await _unitOfWork.Repository<Lab>().GetEntityWithSpecAsync(specification);
             if (lab == null)
                 throw new KeyNotFoundException("Lab doesn't exist");
 
@@ -165,9 +174,16 @@ namespace Application.Services
             await _unitOfWork.SaveChangesAsync();
         }
 
-        
-
         //Helper Methods
+
+        private Expression<Func<Lab, LabResponseDto>> SelectLab() => lab => new()
+        {
+            Id = lab.Id,
+            Name = lab.Name,
+            Capacity = lab.Capacity,
+            active = lab.Active
+        };
+
 
         private Lab ToEntity(LabRequestDto dto)
         {
@@ -187,6 +203,5 @@ namespace Application.Services
             return labResponse;
         }
 
-       
     }
 }

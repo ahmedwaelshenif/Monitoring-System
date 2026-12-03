@@ -5,6 +5,7 @@ using Application.DTOs.ResponseDtos;
 using Application.Interfaces.Repositories;
 using Application.Interfaces.Services;
 using Application.Specifications;
+using DocumentFormat.OpenXml.Vml.Office;
 using Domain.Entities;
 using Domain.Enums;
 using Microsoft.AspNetCore.Identity;
@@ -94,24 +95,38 @@ namespace Application.Services
             {
                 throw new KeyNotFoundException($"Account with id {id} is not found");
             }
-            if (acc.Role == Role.Admin && update.Role==Role.User)
-            {
-                throw new BusinessRuleException("Can't change a role for an admin");
-            }
+            
 
             if (update.FullName!=null) 
                 acc.FullName = update.FullName;
 
             if (update.Email != null)
+            {
+                bool exist=await _unitOfWork.Repository<DashboardAccount>().AnyAsync(d=>d.Email == update.Email && d.Id != id);
+
+                if(exist)
+                    throw new ConflictException("Email already used");
+
                 acc.Email = update.Email;
+            }
+           
+               
 
             if (!string.IsNullOrWhiteSpace(update.Password))
             {
                 acc.PasswordHash =
                     _passwordHasher.HashPassword(acc, update.Password);
             }
+
+
             if (update.Role.HasValue)
+            {
+                if (acc.Role == Role.Admin)
+                    throw new BusinessRuleException("Can't change the role of an admin");
+
                 acc.Role = update.Role.Value;
+            }
+                
             await _unitOfWork.SaveChangesAsync();
            
         }
@@ -150,6 +165,12 @@ namespace Application.Services
             };
         }
 
+
+
+
+
+
+
         //Helper Methods
 
         private static Expression<Func<DashboardAccount, DashboardAccountResponseDto>>GetAccountSelector()
@@ -163,6 +184,8 @@ namespace Application.Services
                 IsActive = a.IsActive
             };
         }
+
+   
         private async Task<DashboardAccount> ToEntity(DashboardAccountRequestDto dto)
         {
             DashboardAccount acc = new();
@@ -182,6 +205,7 @@ namespace Application.Services
             acc.PasswordHash = _passwordHasher.HashPassword(acc,dto.Password);
             return acc;
         }
+
         private DashboardAccountResponseDto ToDto(DashboardAccount entity)
         {
             if (entity == null)

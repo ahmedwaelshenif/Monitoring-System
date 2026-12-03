@@ -25,7 +25,14 @@ namespace Application.Specifications
 
 
                  (!dto.Id.HasValue ||
-                 l.Id == dto.Id.Value)
+                 l.Id == dto.Id.Value) &&
+
+                 (!dto.VisitorId.HasValue ||
+                 l.Visitors.Any(v => v.Id == dto.VisitorId.Value)) &&
+
+                 (!dto.DashboardAccountId.HasValue ||
+                 l.AccessAccounts.Any(a => a.Id == dto.DashboardAccountId.Value))
+
             );
 
 
