@@ -4,13 +4,14 @@ using Domain.Enums;
 using Domain.Specifications;
 using System;
 using System.Collections.Generic;
+using System.Linq.Expressions;
 using System.Text;
 
 namespace Application.Specifications
 {
     public class AccountSpecification: BaseSpecification<DashboardAccount>
     {
-        public AccountSpecification(AccountFilterDto dto)
+        public AccountSpecification(AccountFilterDto dto, params Expression<Func<DashboardAccount, object>>[] includes)
         {
             AddCriteria(m =>
 
@@ -26,6 +27,11 @@ namespace Application.Specifications
                  (!dto.IsActive.HasValue ||
                  m.IsActive == dto.IsActive.Value)
             );
+
+            foreach (var include in includes)
+            {
+                AddInclude(include);
+            }
 
             AddOrderBy(m => m.Id);
 
