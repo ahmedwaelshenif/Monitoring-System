@@ -1,4 +1,5 @@
-﻿using Application.DTOs.RequestDtos;
+﻿using Application.Common.Exceptions;
+using Application.DTOs.RequestDtos;
 using Application.DTOs.ResponseDtos;
 using Application.Interfaces.Repositories;
 using Application.Interfaces.Services;
@@ -133,17 +134,17 @@ namespace Application.Services
                 throw new KeyNotFoundException("Lab doesn't exist");
 
             if(!lab.Active)
-                throw new InvalidOperationException("Lab is Inactive");
+                throw new BusinessRuleException("Lab is Inactive");
 
             var visitor = await _unitOfWork.Repository<Visitor>().FirstOrDefaultAsync(v=>v.MemberId== memberId);
             if (visitor == null)
                 throw new KeyNotFoundException("Member doesn't exist");
 
             if(!visitor.Active)
-                throw new InvalidOperationException("Member is Inactive");
+                throw new BusinessRuleException("Member is Inactive");
 
             if (lab.Visitors.Any(v => v.MemberId == visitor.MemberId))
-                throw new InvalidOperationException("Member already registered in lab");
+                throw new ConflictException("Member already registered in lab");
             lab.Visitors.Add(visitor);
             await _unitOfWork.SaveChangesAsync();
         }
@@ -159,7 +160,7 @@ namespace Application.Services
                 throw new KeyNotFoundException("Member doesn't exist");
 
             if (!lab.Visitors.Any(v => v.MemberId == visitor.MemberId))
-                throw new InvalidOperationException("Member isn't registered in lab");
+                throw new ConflictException("Member isn't registered in lab");
             lab.Visitors.Remove(visitor);
             await _unitOfWork.SaveChangesAsync();
         }

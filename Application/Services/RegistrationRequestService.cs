@@ -1,3 +1,4 @@
+using Application.Common.Exceptions;
 using Application.DTOs.RequestDtos;
 using Application.DTOs.ResponseDtos;
 using Application.Interfaces.Repositories;
@@ -42,11 +43,11 @@ namespace Application.Services
           
             bool exist = await _unitOfWork.Repository<Visitor>().AnyAsync(v => v.MemberId == request.MemberId);
             if (exist)
-                throw new InvalidOperationException("This member already has access to the permitted labs.");
+                throw new ConflictException("This member already has access to the permitted labs.");
 
             exist = await _unitOfWork.Repository<Visitor>().AnyAsync(v => v.Email == request.Email);
             if (exist)
-                throw new InvalidOperationException("This Email already has access to the permitted labs.");
+                throw new ConflictException("This Email already has access to the permitted labs.");
 
 
             await ValidateImageAsync(request.FaceImage, "Face Image");
@@ -68,13 +69,13 @@ namespace Application.Services
                 throw new KeyNotFoundException($"Registration request with id {id} is not found.");
 
             if (request.status != RequestStatus.Pending)
-                throw new InvalidOperationException("This registration request has already been processed.");
+                throw new ConflictException("This registration request has already been processed.");
 
 
 
             var exists = await _unitOfWork.Repository<Visitor>().AnyAsync(v => v.MemberId == request.MemberId || v.Email==request.Email);
             if (exists)
-                throw new InvalidOperationException($"This member is already register");
+                throw new ConflictException($"This member is already register");
 
             Visitor visitor = await RequestToVisitor(request, LabIds);
             request.status = RequestStatus.Accepted;
@@ -208,10 +209,10 @@ namespace Application.Services
             string fieldName)
         {
             if (file is null || file.Length == 0)
-                throw new InvalidOperationException($"{fieldName} is required.");
+                throw new BusinessRuleException($"{fieldName} is required.");
 
             if (file.Length > MaxImageSize)
-                throw new InvalidOperationException($"{fieldName} must be 5 MB or smaller.");
+                throw new BusinessRuleException($"{fieldName} must be 5 MB or smaller.");
 
             // Check the file's actual bytes, not its user-supplied ContentType.
             var signature = new byte[8];
@@ -285,7 +286,7 @@ namespace Application.Services
             ArgumentNullException.ThrowIfNull(req);
 
             if (labIds == null || !labIds.Any())
-                throw new InvalidOperationException(
+                throw new BusinessRuleException(
                     "At least one lab must be assigned.");
 
             var distinctLabIds = labIds.Distinct().ToList();
@@ -294,7 +295,7 @@ namespace Application.Services
                 .GetAllTrackedAsync(l => distinctLabIds.Contains(l.Id) && l.Active);
 
             if (labs.Count() != distinctLabIds.Count)
-                throw new InvalidOperationException(
+                throw new BusinessRuleException(
                     "One or more selected labs do not exist or are inactive.");
 
             Visitor visitor = new()

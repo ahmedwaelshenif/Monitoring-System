@@ -25,7 +25,7 @@ public sealed class ApiExceptionHandler : IExceptionHandler
                 (StatusCodes.Status400BadRequest, "Request cannot be completed"),
 
             InvalidOperationException =>
-                (StatusCodes.Status400BadRequest, "Request cannot be completed"),
+                (StatusCodes.Status400BadRequest, "Request cannot be completed"), ///// for database operations
 
             _ => (0, null)
         };

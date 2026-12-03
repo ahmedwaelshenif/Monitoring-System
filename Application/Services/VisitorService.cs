@@ -1,3 +1,4 @@
+using Application.Common.Exceptions;
 using Application.DTOs.RequestDtos;
 using Application.DTOs.ResponseDtos;
 using Application.Interfaces.Repositories;
@@ -55,7 +56,7 @@ namespace Application.Services
 
 
             if (state == visitor.Active)
-                throw new InvalidOperationException("The active status is already set to the requested value.");
+                throw new ConflictException("The active status is already set to the requested value.");
 
             visitor.Active = state;
             _unitOfWork.Repository<Visitor>().Update(visitor);
@@ -113,7 +114,7 @@ namespace Application.Services
                 throw new KeyNotFoundException("Member doesn't exist");
 
             if (!visitor.Active)
-                throw new InvalidOperationException("Member is Inactive");
+                throw new BusinessRuleException("Member is Inactive");
 
 
             var lab = await _unitOfWork.Repository<Lab>().GetByIdAsync(labId);
@@ -121,10 +122,10 @@ namespace Application.Services
                 throw new KeyNotFoundException("Lab doesn't exist");
 
             if (!lab.Active)
-                throw new InvalidOperationException("Lab is Inactive");
+                throw new BusinessRuleException("Lab is Inactive");
 
             if (visitor.Labs.Any(l => l.Id == lab.Id))
-                throw new InvalidOperationException("Member already registered in lab");
+                throw new ConflictException("Member already registered in lab");
 
             visitor.Labs.Add(lab);
             await _unitOfWork.SaveChangesAsync();
@@ -157,7 +158,7 @@ namespace Application.Services
 
 
             if (!visitor.Labs.Any(l => l.Id == lab.Id))
-                throw new InvalidOperationException("Member isn't registered in lab");
+                throw new BusinessRuleException("Member isn't registered in lab");
 
             visitor.Labs.Remove(lab);
             await _unitOfWork.SaveChangesAsync();

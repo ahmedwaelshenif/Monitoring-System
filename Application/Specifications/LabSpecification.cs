@@ -26,7 +26,8 @@ namespace Application.Specifications
                  (!dto.Id.HasValue ||
                  l.Id == dto.Id.Value)
             );
-
+            
+            
             AddOrderBy(m => m.Id);
 
             ApplyPaging(dto.PageNumber, dto.PageSize);

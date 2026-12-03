@@ -7,6 +7,7 @@ using Application.Specifications;
 using Domain.Entities;
 using Domain.Enums;
 using Microsoft.AspNetCore.Identity;
+using Application.Common.Exceptions;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
@@ -33,7 +34,7 @@ namespace Application.Services
         {
             bool exist= await _unitOfWork.Repository<DashboardAccount>().AnyAsync(d=>d.Email == account.Email);
             if (exist)
-                throw new InvalidOperationException("Email already registered");
+                throw new ConflictException("Email already registered");
 
             DashboardAccount entity = await ToEntity(account);
             await _unitOfWork.Repository<DashboardAccount>().AddAsync(entity);
@@ -73,10 +74,10 @@ namespace Application.Services
                 throw new KeyNotFoundException($"Account with id {id} is not found");
 
             if(entity.Role==Role.Admin)
-                throw new InvalidOperationException("Can't change Active Status for an admin");
+                throw new BusinessRuleException("Can't change Active Status for an admin");
 
             if (state == entity.IsActive)
-                throw new InvalidOperationException("The active status is already set to the requested value.");
+                throw new ConflictException("The active status is already set to the requested value.");
 
             entity.IsActive = state;
             await _unitOfWork.SaveChangesAsync();
@@ -92,7 +93,7 @@ namespace Application.Services
             }
             if (acc.Role == Role.Admin && update.Role==Role.User)
             {
-                throw new InvalidOperationException("Can't change a role for an admin");
+                throw new BusinessRuleException("Can't change a role for an admin");
             }
 
             if (update.FullName!=null) 
@@ -120,7 +121,7 @@ namespace Application.Services
                 throw new KeyNotFoundException($"Account with id {id} is not found");
             }
             if (acc.Role == Role.Admin)
-                throw new InvalidOperationException("Cannot delete an Admin");
+                throw new BusinessRuleException("Cannot delete an Admin");
             _unitOfWork.Repository<DashboardAccount>().Delete(acc);
             await _unitOfWork.SaveChangesAsync();
 
@@ -155,7 +156,7 @@ namespace Application.Services
             acc.Role = dto.Role;
 
             if (dto.LabIds == null || !dto.LabIds.Any())
-                throw new InvalidOperationException("At least one lab must be assigned.");
+                throw new BusinessRuleException("At least one lab must be assigned.");
 
             var labs = await _unitOfWork.Repository<Lab>().GetAllTrackedAsync(l => dto.LabIds.Contains(l.Id) &&l.Active);
 

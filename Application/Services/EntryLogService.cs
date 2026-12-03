@@ -1,3 +1,4 @@
+using Application.Common.Exceptions;
 using Application.DTOs.RequestDtos;
 using Application.DTOs.ResponseDtos;
 using Application.Interfaces.Repositories;
@@ -32,7 +33,7 @@ namespace Application.Services
             if (lab == null)
                 throw new KeyNotFoundException("Lab not found");
             if(!lab.Active)
-                throw new InvalidOperationException("Lab isn't active");
+                throw new BusinessRuleException("Lab isn't active");
 
             await _unitOfWork.Repository<EntryLog>().AddAsync(ToEntity(request));
             await _unitOfWork.SaveChangesAsync();

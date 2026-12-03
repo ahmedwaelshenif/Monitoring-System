@@ -52,7 +52,7 @@ namespace MonitoringSystemApp.Controllers
 
                 await _RegistrationRequestService.CreateAsync(request);
 
-
+            return NoContent();
 
             
         }
