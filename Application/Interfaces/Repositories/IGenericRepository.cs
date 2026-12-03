@@ -48,6 +48,11 @@ namespace Application.Interfaces.Repositories
         public Task<T?> GetEntityWithSpecAsync(
             ISpecification<T> specification);
 
+
+        Task<TResult?> GetProjectedEntityWithSpecAsync<TResult>(
+            ISpecification<T> specification,
+            Expression<Func<T, TResult>> selector);
+
         Task<T?> FirstOrDefaultAsync(Expression<Func<T, bool>> predicate);
     }
 }

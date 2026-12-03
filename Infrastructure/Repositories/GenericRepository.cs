@@ -172,6 +172,21 @@ namespace Infrastructure.Repositories
             return await query.FirstOrDefaultAsync();
         }
 
+
+        public async Task<TResult?> GetProjectedEntityWithSpecAsync<TResult>(
+            ISpecification<T> specification,
+            Expression<Func<T, TResult>> selector)
+        {
+            var query = SpecificationEvaluator.GetQuery(
+                _dbSet.AsQueryable(),
+                specification,
+                applyPaging: false);
+
+            return await query
+                .Select(selector)
+                .FirstOrDefaultAsync();
+        }
+
         public async Task<T?> FirstOrDefaultAsync(Expression<Func<T, bool>> predicate)
         {
             return await _dbSet.FirstOrDefaultAsync(predicate);
