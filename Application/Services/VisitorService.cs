@@ -174,7 +174,9 @@ namespace Application.Services
                 AcademicYear = a.AcademicYear,
                 FaceImage = a.FaceImage,
                 Email = a.Email,
-                Active = a.Active
+                Active = a.Active,
+                Id=a.Id,
+                FullName=a.FullName
             };
         }
         private static Expression<Func<Visitor, VisitorResponseDto>> GetVisitorDetailsSelector()

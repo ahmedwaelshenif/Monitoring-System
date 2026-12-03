@@ -215,7 +215,9 @@ namespace Application.Services
                 FaceImage = a.FaceImage,
                 MemberId = a.MemberId,
                 status = a.status,
-                SubmittedAt = a.SubmittedAt
+                SubmittedAt = a.SubmittedAt,
+                Id = a.Id,
+                FullName = a.FullName
             };
         }
         private static Expression<Func<Registration_Request, RegistrationResponseDto>> GetRequestDetailSelector()
