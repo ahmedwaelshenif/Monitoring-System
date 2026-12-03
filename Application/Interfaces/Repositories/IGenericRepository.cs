@@ -36,6 +36,11 @@ namespace Application.Interfaces.Repositories
         Task<List<T>> ListAsync(
             ISpecification<T> specification);
 
+        Task<IReadOnlyList<TResult>> ListAsync<TResult>(
+            ISpecification<T> spec,
+            Expression<Func<T,
+            TResult>> selector);
+
         Task<int> CountAsync(
             ISpecification<T> specification);
 

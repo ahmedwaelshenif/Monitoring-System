@@ -126,6 +126,17 @@ namespace Infrastructure.Repositories
             return await query.ToListAsync();
         }
 
+        public async Task<IReadOnlyList<TResult>> ListAsync<TResult>(ISpecification<T> spec,Expression<Func<T, TResult>> selector)
+        {
+            var query = SpecificationEvaluator.GetQuery(
+                _context.Set<T>(),
+                spec);
+
+            return await query
+                .Select(selector)
+                .ToListAsync();
+        }
+
         public async Task<int> CountAsync(
             ISpecification<T> specification)
         {

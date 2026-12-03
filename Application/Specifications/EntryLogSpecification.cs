@@ -1,12 +1,13 @@
 ﻿using Application.DTOs.RequestDtos;
 using Domain.Entities;
 using Domain.Specifications;
+using System.Linq.Expressions;
 
 namespace Application.Specifications
 {
     public class EntryLogSpecification : BaseSpecification<EntryLog>
     {
-        public EntryLogSpecification(EntryLogFilterDto filter)
+        public EntryLogSpecification(EntryLogFilterDto filter, params Expression<Func<EntryLog, object>>[] includes)
         {
             AddCriteria(e =>
                 (!filter.LabId.HasValue ||
@@ -35,8 +36,10 @@ namespace Application.Specifications
                     e.Visitor.AcademicYear == filter.AcademicYear.Value)
             );
 
-            AddInclude(e => e.Lab);
-            AddInclude(e => e.Visitor);
+            foreach (var include in includes)
+            {
+                AddInclude(include);
+            }
 
             AddOrderByDescending(e => e.EventTime);
 

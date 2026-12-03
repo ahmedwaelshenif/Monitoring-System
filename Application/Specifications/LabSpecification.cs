@@ -1,16 +1,17 @@
-﻿using Domain.Entities;
+﻿using Application.DTOs.RequestDtos;
+using Domain.Entities;
 using Domain.Enums;
 using Domain.Specifications;
 using System;
 using System.Collections.Generic;
+using System.Linq.Expressions;
 using System.Text;
-using Application.DTOs.RequestDtos;
 
 namespace Application.Specifications
 {
     public class LabSpecification : BaseSpecification<Lab>
     {
-        public LabSpecification(LabFilterDto dto)
+        public LabSpecification(LabFilterDto dto, params Expression<Func<Lab, object>>[] includes)
         {
             AddCriteria(l =>
 
@@ -26,6 +27,11 @@ namespace Application.Specifications
                  (!dto.Id.HasValue ||
                  l.Id == dto.Id.Value)
             );
+
+            foreach (var include in includes)
+            {
+                AddInclude(include);
+            }
 
             AddOrderBy(m => m.Id);
 

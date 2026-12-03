@@ -1,12 +1,13 @@
 ﻿using Application.DTOs.RequestDtos;
 using Domain.Entities;
 using Domain.Specifications;
+using System.Linq.Expressions;
 
 namespace Application.Specifications
 {
     public class DeleteLogsSpecification : BaseSpecification<EntryLog>
     {
-        public DeleteLogsSpecification(EntryLogDeleteDto filter)
+        public DeleteLogsSpecification(EntryLogDeleteDto filter, params Expression<Func<EntryLog, object>>[] includes)
         {
             AddCriteria(e =>
 
@@ -14,6 +15,11 @@ namespace Application.Specifications
 
                 (!filter.EndDate.HasValue || e.EventTime <= filter.EndDate.Value)
             );
+
+            foreach (var include in includes)
+            {
+                AddInclude(include);
+            }
 
             AddOrderBy(e => e.EventTime);
 

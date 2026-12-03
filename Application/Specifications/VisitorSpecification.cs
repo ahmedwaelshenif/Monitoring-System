@@ -1,15 +1,16 @@
-﻿using Domain.Entities;
+﻿using Application.DTOs.RequestDtos;
+using Domain.Entities;
 using Domain.Specifications;
 using System;
 using System.Collections.Generic;
+using System.Linq.Expressions;
 using System.Text;
-using Application.DTOs.RequestDtos;
 
 namespace Application.Specifications
 {
     public class VisitorSpecification:BaseSpecification<Visitor>
     {
-        public VisitorSpecification(VisitorFilterDto dto)
+        public VisitorSpecification(VisitorFilterDto dto, params Expression<Func<Visitor, object>>[] includes)
         {
             AddCriteria(m =>
                 (!dto.Id.HasValue || m.Id == dto.Id.Value) &&
@@ -30,6 +31,12 @@ namespace Application.Specifications
                 (!dto.MemberId.HasValue ||
                  m.MemberId == dto.MemberId.Value)
             );
+
+
+            foreach (var include in includes)
+            {
+                AddInclude(include);
+            }
 
             AddOrderBy(m => m.Id);
 
