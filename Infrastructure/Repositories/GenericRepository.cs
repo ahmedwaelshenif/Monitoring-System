@@ -49,29 +49,16 @@ namespace Infrastructure.Repositories
             return await query.ToListAsync();
         }
 
-        public async Task<PagedResult<T>> GetPagedAsync(int pageNumber,int pageSize,Expression<Func<T, bool>>? criteria = null)
+        public async Task<PagedResult<T>> GetPagedAsync(
+             int pageNumber,
+             int pageSize,
+             Expression<Func<T, bool>>? criteria = null)
         {
-            var query = _dbSet.AsNoTracking();
+            var query = ApplyCriteria(criteria);
 
-            // Apply filter if provided
-            if (criteria != null)
-                query = query.Where(criteria);
+            var totalCount = await query.CountAsync();
 
-            int totalCount = await query.CountAsync();
-
-            var entityType = _context.Model.FindEntityType(typeof(T));
-            var primaryKey = entityType?.FindPrimaryKey();
-
-            if (primaryKey == null || primaryKey.Properties.Count != 1)
-                throw new InvalidOperationException(
-                    $"{typeof(T).Name} must have a single primary key.");
-
-            var keyName = primaryKey.Properties[0].Name;
-
-            var items = await query
-                .OrderBy(x => EF.Property<object>(x, keyName))
-                .Skip((pageNumber - 1) * pageSize)
-                .Take(pageSize)
+            var items = await ApplyPagination(query, pageNumber, pageSize)
                 .ToListAsync();
 
             return new PagedResult<T>
@@ -82,6 +69,26 @@ namespace Infrastructure.Repositories
         }
 
 
+        public async Task<PagedResult<TResult>> GetPagedAsync<TResult>(
+                int pageNumber,
+                int pageSize,
+                Expression<Func<T, TResult>> selector,
+                Expression<Func<T, bool>>? criteria = null)
+        {
+            var query = ApplyCriteria(criteria);
+
+            var totalCount = await query.CountAsync();
+
+            var items = await ApplyPagination(query, pageNumber, pageSize)
+                .Select(selector)
+                .ToListAsync();
+
+            return new PagedResult<TResult>
+            {
+                Items = items,
+                TotalCount = totalCount
+            };
+        }
 
 
         public async Task AddAsync(T entity)
@@ -152,6 +159,8 @@ namespace Infrastructure.Repositories
         {
             return await _dbSet.AnyAsync(predicate);
         }
+
+
         public async Task<T?> GetEntityWithSpecAsync(
             ISpecification<T> specification)
         {
@@ -166,6 +175,47 @@ namespace Infrastructure.Repositories
         public async Task<T?> FirstOrDefaultAsync(Expression<Func<T, bool>> predicate)
         {
             return await _dbSet.FirstOrDefaultAsync(predicate);
+        }
+
+
+
+
+        //Helper Method
+        private IQueryable<T> ApplyCriteria(
+                Expression<Func<T, bool>>? criteria)
+        {
+            IQueryable<T> query = _dbSet.AsNoTracking();
+
+            if (criteria != null)
+                query = query.Where(criteria);
+
+            return query;
+        }
+
+        private IQueryable<T> ApplyPagination(
+            IQueryable<T> query,
+            int pageNumber,
+            int pageSize)
+        {
+            if (pageNumber < 1)
+                throw new ArgumentOutOfRangeException(nameof(pageNumber));
+
+            if (pageSize < 1 || pageSize > 100)
+                throw new ArgumentOutOfRangeException(nameof(pageSize));
+
+            var entityType = _context.Model.FindEntityType(typeof(T));
+            var primaryKey = entityType?.FindPrimaryKey();
+
+            if (primaryKey == null || primaryKey.Properties.Count != 1)
+                throw new InvalidOperationException(
+                    $"{typeof(T).Name} must have a single primary key.");
+
+            var keyName = primaryKey.Properties[0].Name;
+
+            return query
+                .OrderBy(x => EF.Property<object>(x, keyName))
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize);
         }
     }
 }

@@ -27,17 +27,14 @@ namespace Application.Specifications
                  (!dto.Id.HasValue ||
                  l.Id == dto.Id.Value)
             );
-<<<<<<< HEAD
-            
-            
-=======
+
 
             foreach (var include in includes)
             {
                 AddInclude(include);
             }
 
->>>>>>> 17250a44956c69ead92d1f3ac50d5654eece8bfd
+
             AddOrderBy(m => m.Id);
 
             ApplyPaging(dto.PageNumber, dto.PageSize);

@@ -15,6 +15,7 @@ namespace Application.Interfaces.Repositories
         Task<IEnumerable<T>> GetAllTrackedAsync(Expression<Func<T, bool>>? criteria = null);
 
         Task<PagedResult<T>> GetPagedAsync(int pageNumber, int pageSize, Expression<Func<T, bool>>? criteria = null);
+        Task<PagedResult<TResult>> GetPagedAsync<TResult>(int pageNumber,int pageSize,Expression<Func<T, TResult>> selector,Expression<Func<T, bool>>? criteria = null);
 
         Task AddAsync(T entity);
 

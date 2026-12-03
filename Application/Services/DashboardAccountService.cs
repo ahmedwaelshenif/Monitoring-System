@@ -1,4 +1,5 @@
-﻿using Application.DTOs;
+﻿using Application.Common.Exceptions;
+using Application.DTOs;
 using Application.DTOs.RequestDtos;
 using Application.DTOs.ResponseDtos;
 using Application.Interfaces.Repositories;
@@ -7,10 +8,10 @@ using Application.Specifications;
 using Domain.Entities;
 using Domain.Enums;
 using Microsoft.AspNetCore.Identity;
-using Application.Common.Exceptions;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Linq.Expressions;
 using System.Security.Principal;
 using System.Text;
 
@@ -56,14 +57,16 @@ namespace Application.Services
         {
             var result = await _unitOfWork.Repository<DashboardAccount>().GetPagedAsync(
                 pageNumber,
-                pageSize);
+                pageSize,
+                GetAccountSelector()
+                );
 
             return new PagedResponseDto<DashboardAccountResponseDto>
             {
-            Items = result.Items.Select(ToDto),
+                Items = result.Items,
+                TotalCount = result.TotalCount,
                 PageNumber = pageNumber,
-                PageSize = pageSize,
-                TotalCount = result.TotalCount
+                PageSize = pageSize
             };
         }
 
@@ -133,14 +136,14 @@ namespace Application.Services
 
 
             var accounts = await _unitOfWork.Repository<DashboardAccount>()
-                .ListAsync(specification);
+                .ListAsync(specification, GetAccountSelector());
 
             var totalCount = await _unitOfWork.Repository<DashboardAccount>()
                 .CountAsync(specification);
 
             return new PagedResponseDto<DashboardAccountResponseDto>
             {
-                Items = accounts.Select(ToDto).ToList(),
+                Items = accounts,
                 PageNumber = request.PageNumber,
                 PageSize = request.PageSize,
                 TotalCount = totalCount
@@ -148,6 +151,18 @@ namespace Application.Services
         }
 
         //Helper Methods
+
+        private static Expression<Func<DashboardAccount, DashboardAccountResponseDto>>GetAccountSelector()
+        {
+            return a => new DashboardAccountResponseDto
+            {
+                Id = a.Id,
+                FullName = a.FullName,
+                Email = a.Email,
+                Role = a.Role,
+                IsActive = a.IsActive
+            };
+        }
         private async Task<DashboardAccount> ToEntity(DashboardAccountRequestDto dto)
         {
             DashboardAccount acc = new();

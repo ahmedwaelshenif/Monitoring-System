@@ -51,13 +51,10 @@ namespace MonitoringSystemApp.Controllers
         {
 
                 await _RegistrationRequestService.CreateAsync(request);
-<<<<<<< HEAD
 
-            return NoContent();
-=======
-                
+                return NoContent();
 
->>>>>>> 17250a44956c69ead92d1f3ac50d5654eece8bfd
+               
 
             
         }
