@@ -68,6 +68,11 @@ builder.Services.AddScoped<
     IEmailService,
     EmailService>();
 
+builder.Services.AddSingleton<
+    IImageStorage,
+    ImageStorage>();
+
+
 
 
 builder.Services.AddScoped<IPasswordHasher<DashboardAccount>,
@@ -90,8 +95,9 @@ if (app.Environment.IsDevelopment() && builder.Configuration.GetValue("SeedData:
     await db.Database.MigrateAsync();
 
     var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<DashboardAccount>>();
+    var imageStorage = scope.ServiceProvider.GetRequiredService<IImageStorage>();
     var demoPassword = builder.Configuration["SeedData:DemoPassword"] ?? "DevSeed!Only2026";
-    await DevelopmentDataSeeder.SeedAsync(db, passwordHasher, demoPassword);
+    await DevelopmentDataSeeder.SeedAsync(db, passwordHasher, demoPassword, imageStorage);
 }
 
 if (app.Environment.IsDevelopment())

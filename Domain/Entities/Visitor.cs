@@ -27,9 +27,9 @@ namespace Domain.Entities
         public bool Active { get; set; } = true;
 
         [Required]
-        public byte[] FaceImage { get; set; }
+        public string FaceImagePath { get; set; }
         [Required]
-        public byte[] IdImage { get; set; }
+        public string IdImagePath { get; set; }
         [Required]
         public byte[] EmbeddingData { get; set; }
 

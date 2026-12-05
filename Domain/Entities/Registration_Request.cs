@@ -22,10 +22,10 @@ namespace Domain.Entities
         public string Email { get; set; }
 
         [Required]
-        public byte[] FaceImage { get; set; }
+        public string FaceImagePath { get; set; }
 
         [Required]
-        public byte[] IdImage { get; set; }
+        public string IdImagePath { get; set; }
 
         [Required]
         public RequestStatus status { get; set; } = RequestStatus.Pending;

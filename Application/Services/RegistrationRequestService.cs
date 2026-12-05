@@ -5,6 +5,7 @@ using Application.Interfaces.Repositories;
 using Application.Interfaces.Services;
 using Application.Specifications;
 using DocumentFormat.OpenXml.Drawing;
+using DocumentFormat.OpenXml.Vml;
 using DocumentFormat.OpenXml.Vml.Office;
 using Domain.Entities;
 using Domain.Enums;
@@ -17,6 +18,7 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Net.NetworkInformation;
 using System.Text;
+using System.Text.Encodings.Web;
 
 namespace Application.Services
 {
@@ -27,17 +29,21 @@ namespace Application.Services
         private readonly IUnitOfWork _unitOfWork;
         private readonly ILogger<RegistrationRequestService> _logger;
 
+        private readonly IImageStorage _imageStorage;
+
         public RegistrationRequestService(
             IEmbeddingService embeddingService,
             IUnitOfWork unitOfWork,
             IEmailService emailService,
-            ILogger<RegistrationRequestService> logger
+            ILogger<RegistrationRequestService> logger,
+            IImageStorage imageStorage
             )
         {
             _embeddingService = embeddingService;
             _unitOfWork = unitOfWork;
             _emailService = emailService;
             _logger = logger;
+            _imageStorage = imageStorage;
         }
 
         public async Task CreateAsync(RegistrationRequestDto request)
@@ -55,11 +61,54 @@ namespace Application.Services
             await ValidateImageAsync(request.FaceImage, "Face Image");
             await ValidateImageAsync(request.IdImage, "Id Image");
 
-            var requests = await _unitOfWork.Repository<Registration_Request>().GetAllAsync(r =>  (r.Email==request.Email) && r.status== RequestStatus.Pending);
+            var requests = await _unitOfWork.Repository<Registration_Request>().GetAllAsync(r => (r.Email == request.Email) && r.status == RequestStatus.Pending);
             _unitOfWork.Repository<Registration_Request>().DeleteRange(requests);
-            Registration_Request req = await ToEnity(request);
-            await _unitOfWork.Repository<Registration_Request>().AddAsync(req);
-            await _unitOfWork.SaveChangesAsync();
+
+            var oldImagePaths = requests
+                                .SelectMany(r => new[] { r.FaceImagePath, r.IdImagePath })
+                                .Where(path => !string.IsNullOrWhiteSpace(path))
+                                .Distinct()
+                                .ToList();
+
+            string ?FacePath = null;
+            string? IdPath = null;
+            try
+            {
+
+                // image save
+                await using var FaceStream = request.FaceImage.OpenReadStream();
+                FacePath = await _imageStorage.SaveJpegAsync(FaceStream, ImageCategory.Face);
+
+                await using var IdStream = request.IdImage.OpenReadStream();
+                IdPath = await _imageStorage.SaveJpegAsync(IdStream, ImageCategory.Id);
+
+
+                Registration_Request req = ToEnity(request, FacePath, IdPath);
+                await _unitOfWork.Repository<Registration_Request>().AddAsync(req);
+                await _unitOfWork.SaveChangesAsync();
+
+
+            }
+            catch (Exception)
+            {
+                if (FacePath is not null)
+                    await _imageStorage.DeleteAsync(FacePath);
+
+                if (IdPath is not null)
+                    await _imageStorage.DeleteAsync(IdPath);
+
+                throw;
+            }
+
+            foreach (var path in oldImagePaths)
+                try
+                {
+                    await DeleteImageIfUnusedAsync(path);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Failed to delete unused image at {ImagePath}", path);
+                }
         }
 
 
@@ -107,7 +156,7 @@ namespace Application.Services
             }
         }
 
-        public async Task RejectAsync(int id)
+        public async Task RejectAsync(int id,string ?reason)
         {
             Registration_Request? request = await _unitOfWork.Repository<Registration_Request>().GetByIdAsync(id);
 
@@ -115,12 +164,16 @@ namespace Application.Services
                 throw new KeyNotFoundException($"Registration request with id {id} is not found.");
 
             if (request.status != RequestStatus.Pending)
-                throw new InvalidOperationException("This registration request has already been processed.");
+                throw new ConflictException("This registration request has already been processed.");
 
 
             
             request.status = RequestStatus.Rejected;
             await _unitOfWork.SaveChangesAsync();
+
+            var reasonHtml = reason is null
+                            ? ""
+                            : $"<p><strong>Reason:</strong> {HtmlEncoder.Default.Encode(reason)}</p>";
             try
             {     
                await _emailService.SendEmailAsync(
@@ -131,6 +184,7 @@ namespace Application.Services
                             <body>
                                 <h2>Hello {request.FullName},</h2>
                                 <p>Your registration request for Student ID {request.MemberId} has been rejected. Please submit a new request with clear and valid Information.</p>
+                                {reasonHtml}
                             </body>
                         </html>
                         """
@@ -152,6 +206,9 @@ namespace Application.Services
             }
             _unitOfWork.Repository<Registration_Request>().Delete(entity);
             await _unitOfWork.SaveChangesAsync();
+            await DeleteImageIfUnusedAsync(entity.FaceImagePath);
+            await DeleteImageIfUnusedAsync(entity.IdImagePath);
+
         }
 
         public async Task<PagedResponseDto<RegistrationResponseDto>> GetAllAsync(int pageNumber, int pageSize)
@@ -161,6 +218,9 @@ namespace Application.Services
                 pageSize,
                 GetAllRequestsSelector());
 
+            foreach (var item in result.Items)
+                item.FaceImageBase64 = await ReadImageAsBase64Async(item.FaceImagePath);
+
             return new PagedResponseDto<RegistrationResponseDto>
             {
                 Items = result.Items,
@@ -169,7 +229,6 @@ namespace Application.Services
                 TotalCount = result.TotalCount
             };
         }
-
         public async Task<RegistrationResponseDto?> GetByIdAsync(int id)
         {
             var spec = new RegistrationRequestFilterDto { Id = id };
@@ -180,6 +239,8 @@ namespace Application.Services
                 throw new KeyNotFoundException($"Registration request with id {id} is not found.");
 
             }
+            ret.FaceImageBase64 = await ReadImageAsBase64Async(ret.FaceImagePath);
+            ret.IdImageBase64 = await ReadImageAsBase64Async(ret.IdImagePath);
             return ret;
         }
 
@@ -190,6 +251,9 @@ namespace Application.Services
 
             var requests = await _unitOfWork.Repository<Registration_Request>()
                 .ListAsync(specification,GetAllRequestsSelector());
+
+            foreach (var item in requests)
+                item.FaceImageBase64 = await ReadImageAsBase64Async(item.FaceImagePath);
 
             var totalCount = await _unitOfWork.Repository<Registration_Request>()
                 .CountAsync(specification);
@@ -206,13 +270,20 @@ namespace Application.Services
         // Helper Methods
 
 
+        private async Task<string> ReadImageAsBase64Async(string relativePath)
+        {
+            await using var imageStream = await _imageStorage.OpenReadAsync(relativePath);
+            using var memoryStream = new MemoryStream();
+            await imageStream.CopyToAsync(memoryStream);
+            return Convert.ToBase64String(memoryStream.ToArray());
+        }
         private static Expression<Func<Registration_Request, RegistrationResponseDto>> GetAllRequestsSelector()
         {
             return a => new RegistrationResponseDto
             {
                 AcademicYear = a.AcademicYear,
                 Email = a.Email,
-                FaceImage = a.FaceImage,
+                FaceImagePath = a.FaceImagePath,
                 MemberId = a.MemberId,
                 status = a.status,
                 SubmittedAt = a.SubmittedAt,
@@ -226,11 +297,11 @@ namespace Application.Services
             {
                 AcademicYear = a.AcademicYear,
                 Email = a.Email,
-                FaceImage = a.FaceImage,
+                FaceImagePath = a.FaceImagePath,
                 MemberId = a.MemberId,
                 status = a.status,
                 SubmittedAt = a.SubmittedAt,
-                IdImage = a.IdImage,
+                IdImagePath = a.IdImagePath,
                 FullName=a.FullName,
                 Id=a.Id
             };
@@ -247,34 +318,36 @@ namespace Application.Services
             if (file.Length > MaxImageSize)
                 throw new BusinessRuleException($"{fieldName} must be 5 MB or smaller.");
 
-            // Check the file's actual bytes, not its user-supplied ContentType.
-            var signature = new byte[8];
+            var signature = new byte[3];
 
             await using var stream = file.OpenReadStream();
-            var bytesRead = await stream.ReadAsync(signature.AsMemory(0, signature.Length));
 
-            var isPng =
-                bytesRead >= 8 &&
-                signature.AsSpan(0, 8).SequenceEqual(
-                    new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });
+            var totalRead = 0;
+            while (totalRead < signature.Length)
+            {
+                var read = await stream.ReadAsync(signature.AsMemory(totalRead));
+                if (read == 0)
+                    break;
+
+                totalRead += read;
+            }
 
             var isJpeg =
-                bytesRead >= 3 &&
+                totalRead == 3 &&
                 signature[0] == 0xFF &&
                 signature[1] == 0xD8 &&
                 signature[2] == 0xFF;
 
-            if (!isPng && !isJpeg)
-                throw new InvalidOperationException(
-                    $"{fieldName} must contain a valid JPEG or PNG image.");
+            if (!isJpeg)
+                throw new BusinessRuleException($"{fieldName} must be a JPEG image.");
         }
-        private async Task<Registration_Request> ToEnity(RegistrationRequestDto dto)
+        private  Registration_Request ToEnity(RegistrationRequestDto dto,string facepath,string idpath)
         {
             Registration_Request ret = new();
             ret.AcademicYear = dto.AcademicYear;
             ret.Email = dto.Email;
-            ret.FaceImage = await ConvertToBytesAsync(dto.FaceImage);
-            ret.IdImage = await ConvertToBytesAsync(dto.IdImage);
+            ret.FaceImagePath = facepath;
+            ret.IdImagePath = idpath;
             ret.FullName = dto.FullName;
             ret.MemberId = dto.MemberId;
             ret.SubmittedAt = DateTime.Now;
@@ -282,38 +355,23 @@ namespace Application.Services
             return ret;
         }
 
-        private RegistrationResponseDto ToDto(Registration_Request entity)
+        private async Task DeleteImageIfUnusedAsync(string path)
         {
-            if (entity == null)
-                return null;
+            var usedByVisitor =
+                await _unitOfWork.Repository<Visitor>()
+                    .AnyAsync(v =>
+                        v.FaceImagePath == path ||
+                        v.IdImagePath == path);
 
-            RegistrationResponseDto ret = new();
+            var usedByRequest =
+                await _unitOfWork.Repository<Registration_Request>()
+                    .AnyAsync(r =>
+                        r.FaceImagePath == path ||
+                        r.IdImagePath == path);
 
-            ret.AcademicYear = entity.AcademicYear;
-            ret.Email = entity.Email;
-            ret.FaceImage = entity.FaceImage;
-            ret.IdImage = [];
-            ret.FullName = entity.FullName;
-            ret.MemberId = entity.MemberId;
-            ret.Id = entity.Id;
-            ret.status = entity.status;
-            ret.SubmittedAt = entity.SubmittedAt;
-
-            return ret;
+            if (!usedByVisitor && !usedByRequest)
+                await _imageStorage.DeleteAsync(path);
         }
-
-        private async Task<byte[]> ConvertToBytesAsync(IFormFile file)
-        {
-            if (file == null || file.Length == 0)
-                return Array.Empty<byte>();
-
-            using var memoryStream = new MemoryStream();
-            await file.CopyToAsync(memoryStream);
-            return memoryStream.ToArray();
-        }
-
-
-
         private async Task<Visitor> RequestToVisitor(Registration_Request req,List<int> labIds)
         {
             ArgumentNullException.ThrowIfNull(req);
@@ -333,18 +391,22 @@ namespace Application.Services
 
             Visitor visitor = new()
             {
-                FaceImage = req.FaceImage,
-                IdImage = req.IdImage,
+                FaceImagePath = req.FaceImagePath,
+                IdImagePath = req.IdImagePath,
                 MemberId = req.MemberId,
                 FullName = req.FullName,
                 AcademicYear = req.AcademicYear,
                 Email = req.Email,
                 Labs = labs.ToList()
             };
+            await using var imageStream =
+                await _imageStorage.OpenReadAsync(req.FaceImagePath);
+
+            using var memoryStream = new MemoryStream();
+            await imageStream.CopyToAsync(memoryStream);
 
             visitor.EmbeddingData =
-                await _embeddingService.ExtractEmbeddingAsync(req.FaceImage);
-
+                await _embeddingService.ExtractEmbeddingAsync(memoryStream.ToArray());
             return visitor;
         }
 

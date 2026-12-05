@@ -4,6 +4,7 @@ using Application.DTOs.ResponseDtos;
 using Application.Interfaces.Repositories;
 using Application.Interfaces.Services;
 using Application.Specifications;
+using DocumentFormat.OpenXml.Office.CustomUI;
 using DocumentFormat.OpenXml.Office2010.Excel;
 using DocumentFormat.OpenXml.Vml.Office;
 using Domain.Entities;
@@ -19,9 +20,12 @@ namespace Application.Services
     {
 
         private readonly IUnitOfWork _unitOfWork;
-        public VisitorService(IUnitOfWork unitOfWork)
+
+        private readonly IImageStorage _imageStorage;
+        public VisitorService(IUnitOfWork unitOfWork, IImageStorage imageStorage)
         {
             _unitOfWork = unitOfWork;
+            _imageStorage = imageStorage;
         }
 
         public async Task CreateAsync(Visitor visitor)
@@ -67,8 +71,13 @@ namespace Application.Services
             var visitor = await _unitOfWork.Repository<Visitor>().GetByIdAsync(id);
             if (visitor == null)
                 throw new KeyNotFoundException("Member not found");
+            string FacePath = visitor.FaceImagePath;
+            string IdPath = visitor.IdImagePath;
             _unitOfWork.Repository<Visitor>().Delete(visitor); 
-            await _unitOfWork.SaveChangesAsync(); 
+            await _unitOfWork.SaveChangesAsync();
+            await DeleteImageIfUnusedAsync(FacePath);
+            await DeleteImageIfUnusedAsync(IdPath);
+
         }
 
         public async Task<PagedResponseDto<VisitorResponseDto>> SearchAsync(VisitorFilterDto request)
@@ -80,6 +89,11 @@ namespace Application.Services
 
             var totalCount = await _unitOfWork.Repository<Visitor>()
                 .CountAsync(specification);
+
+            foreach (var item in visitor)
+            {
+                item.FaceImageBase64 = await ReadImageAsBase64Async(item.FaceImagePath);
+            }
 
             return new PagedResponseDto<VisitorResponseDto>
             {
@@ -135,6 +149,11 @@ namespace Application.Services
             {
                 throw new KeyNotFoundException("This visitor does not exist");
             }
+
+            
+            visitor.FaceImageBase64 = await ReadImageAsBase64Async(visitor.FaceImagePath);
+            visitor.IdImageBase64 = await ReadImageAsBase64Async(visitor.IdImagePath);
+            
             return visitor;
             
         }
@@ -172,7 +191,7 @@ namespace Application.Services
                
                 MemberId = a.MemberId,
                 AcademicYear = a.AcademicYear,
-                FaceImage = a.FaceImage,
+                FaceImagePath = a.FaceImagePath,
                 Email = a.Email,
                 Active = a.Active,
                 Id=a.Id,
@@ -187,30 +206,39 @@ namespace Application.Services
                 MemberId = a.MemberId,
                 AcademicYear = a.AcademicYear,
                 FullName = a.FullName,
-                FaceImage = a.FaceImage,
-                IdImage = a.IdImage,
+                FaceImagePath = a.FaceImagePath,
+                IdImagePath = a.IdImagePath,
                 Email = a.Email,
                 Active = a.Active
             };
         }
-        private VisitorResponseDto ToDto(Visitor entity)
-        {
-            if (entity == null)
-                return null;
 
-            return new VisitorResponseDto
-            {
-                Id = entity.Id,
-                MemberId = entity.MemberId,
-                AcademicYear = entity.AcademicYear,
-                FullName = entity.FullName,
-                FaceImage = entity.FaceImage,
-                IdImage = [],
-                Email = entity.Email,
-                Active = entity.Active
-            };
+
+        private async Task DeleteImageIfUnusedAsync(string path)
+        {
+            var usedByVisitor =
+                await _unitOfWork.Repository<Visitor>()
+                    .AnyAsync(v =>
+                        v.FaceImagePath == path ||
+                        v.IdImagePath == path);
+
+            var usedByRequest =
+                await _unitOfWork.Repository<Registration_Request>()
+                    .AnyAsync(r =>
+                        r.FaceImagePath == path ||
+                        r.IdImagePath == path);
+
+            if (!usedByVisitor && !usedByRequest)
+                await _imageStorage.DeleteAsync(path);
         }
 
+        private async Task<string> ReadImageAsBase64Async(string relativePath)
+        {
+            await using var imageStream = await _imageStorage.OpenReadAsync(relativePath);
+            using var memoryStream = new MemoryStream();
+            await imageStream.CopyToAsync(memoryStream);
+            return Convert.ToBase64String(memoryStream.ToArray());
+        }
 
 
     }

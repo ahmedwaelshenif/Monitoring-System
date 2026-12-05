@@ -1,4 +1,4 @@
-﻿using Application.DTOs.RequestDtos;
+using Application.DTOs.RequestDtos;
 using Application.DTOs.ResponseDtos;
 using Application.Interfaces.Services;
 using Application.Services;
@@ -61,10 +61,10 @@ namespace MonitoringSystemApp.Controllers
 
 
         [HttpPatch("reject/{id}")]
-        public async Task<IActionResult> RejectRegistrationRequest(int id)
+        public async Task<IActionResult> RejectRegistrationRequest(int id,[FromBody]string ?reason)
         {
 
-            await _RegistrationRequestService.RejectAsync(id);
+            await _RegistrationRequestService.RejectAsync(id,reason);
             return NoContent();
         }
 

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace Application.DTOs.ResponseDtos
 {
@@ -21,11 +22,15 @@ namespace Application.DTOs.ResponseDtos
         [EmailAddress]
         public string Email { get; set; }
 
-        [Required]
-        public byte[] FaceImage { get; set; }
+        [JsonIgnore]
+        public string FaceImagePath { get; set; }
 
-        [Required]
-        public byte[] IdImage { get; set; }
+        [JsonIgnore]
+        public string IdImagePath { get; set; }
+
+        public string? FaceImageBase64 { get; set; }
+
+        public string? IdImageBase64 { get; set; }
 
         [Required]
         public RequestStatus status { get; set; } = RequestStatus.Pending;

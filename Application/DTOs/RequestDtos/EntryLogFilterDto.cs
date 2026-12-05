@@ -8,6 +8,8 @@ namespace Application.DTOs.RequestDtos
 {
     public class EntryLogFilterDto : PagedRequestDto
     {
+        public int? Id { get; set; }
+
         public int? LabId { get; set; }
 
         public EntryStatus? Status { get; set; }

@@ -10,6 +10,8 @@ namespace Application.Specifications
         public EntryLogSpecification(EntryLogFilterDto filter, params Expression<Func<EntryLog, object>>[] includes)
         {
             AddCriteria(e =>
+                (!filter.Id.HasValue || e.Id == filter.Id.Value) &&
+
                 (!filter.LabId.HasValue ||
                     e.LabId == filter.LabId.Value) &&
 

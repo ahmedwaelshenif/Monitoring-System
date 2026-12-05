@@ -1,16 +1,22 @@
+using Application.Interfaces.Services;
 using Domain.Entities;
 using Domain.Enums;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using System.IO;
 
 namespace Infrastructure.Persistence;
 
 public static class DevelopmentDataSeeder
 {
+    private static readonly byte[] DemoJpegBytes = Convert.FromBase64String(
+        "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABBQJ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwF//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9oADAMBAAIAAwAAABD/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAEDAQE/EAH/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAECAQE/EAH/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAE/EAH/2Q==");
+
     public static async Task SeedAsync(
         AppDbContext db,
         IPasswordHasher<DashboardAccount> passwordHasher,
         string demoPassword,
+        IImageStorage imageStorage,
         CancellationToken cancellationToken = default)
     {
         var seedLabs = new[]
@@ -40,20 +46,38 @@ public static class DevelopmentDataSeeder
         if (labs.Count == 0)
             return;
 
+        string? demoFaceImagePath = null;
+        string? demoIdImagePath = null;
+
+        async Task EnsureDemoImagesAsync()
+        {
+            if (demoFaceImagePath is not null && demoIdImagePath is not null)
+                return;
+
+            await using var faceImageStream = new MemoryStream(DemoJpegBytes, writable: false);
+            demoFaceImagePath = await imageStorage.SaveJpegAsync(
+                faceImageStream, ImageCategory.Face, cancellationToken);
+
+            await using var idImageStream = new MemoryStream(DemoJpegBytes, writable: false);
+            demoIdImagePath = await imageStorage.SaveJpegAsync(
+                idImageStream, ImageCategory.Id, cancellationToken);
+        }
+
         if (!await db.Visitors.AnyAsync(cancellationToken))
         {
-            // Empty image/embedding payloads deliberately identify these as demo-only
-            // records; they are not usable for face recognition.
+            // These shared 1x1 JPEG placeholders make demo records render in the UI.
+            // Empty embeddings keep them out of real face-recognition use.
+            await EnsureDemoImagesAsync();
             var visitors = new[]
             {
-                new Visitor { MemberId = 240101, FullName = "Maya Hassan", Email = "maya.hassan@example.test", AcademicYear = 2, FaceImage = [], IdImage = [], EmbeddingData = [] },
-                new Visitor { MemberId = 240102, FullName = "Omar Khaled", Email = "omar.khaled@example.test", AcademicYear = 3, FaceImage = [], IdImage = [], EmbeddingData = [] },
-                new Visitor { MemberId = 240103, FullName = "Lina Mostafa", Email = "lina.mostafa@example.test", AcademicYear = 1, FaceImage = [], IdImage = [], EmbeddingData = [] },
-                new Visitor { MemberId = 240104, FullName = "Youssef Adel", Email = "youssef.adel@example.test", AcademicYear = 4, FaceImage = [], IdImage = [], EmbeddingData = [] },
-                new Visitor { MemberId = 240105, FullName = "Nour Ibrahim", Email = "nour.ibrahim@example.test", AcademicYear = 2, FaceImage = [], IdImage = [], EmbeddingData = [] },
-                new Visitor { MemberId = 240106, FullName = "Adam Farouk", Email = "adam.farouk@example.test", AcademicYear = 3, FaceImage = [], IdImage = [], EmbeddingData = [] },
-                new Visitor { MemberId = 240107, FullName = "Salma Nabil", Email = "salma.nabil@example.test", AcademicYear = 1, FaceImage = [], IdImage = [], EmbeddingData = [] },
-                new Visitor { MemberId = 240108, FullName = "Ziad Samir", Email = "ziad.samir@example.test", AcademicYear = 4, FaceImage = [], IdImage = [], EmbeddingData = [] }
+                new Visitor { MemberId = 240101, FullName = "Maya Hassan", Email = "maya.hassan@example.test", AcademicYear = 2, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [] },
+                new Visitor { MemberId = 240102, FullName = "Omar Khaled", Email = "omar.khaled@example.test", AcademicYear = 3, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [] },
+                new Visitor { MemberId = 240103, FullName = "Lina Mostafa", Email = "lina.mostafa@example.test", AcademicYear = 1, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [] },
+                new Visitor { MemberId = 240104, FullName = "Youssef Adel", Email = "youssef.adel@example.test", AcademicYear = 4, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [] },
+                new Visitor { MemberId = 240105, FullName = "Nour Ibrahim", Email = "nour.ibrahim@example.test", AcademicYear = 2, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [] },
+                new Visitor { MemberId = 240106, FullName = "Adam Farouk", Email = "adam.farouk@example.test", AcademicYear = 3, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [] },
+                new Visitor { MemberId = 240107, FullName = "Salma Nabil", Email = "salma.nabil@example.test", AcademicYear = 1, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [] },
+                new Visitor { MemberId = 240108, FullName = "Ziad Samir", Email = "ziad.samir@example.test", AcademicYear = 4, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [] }
             };
 
             void AssignLabs(Visitor visitor, params int[] indexes)
@@ -105,11 +129,12 @@ public static class DevelopmentDataSeeder
 
         if (!await db.Registration_Requests.AnyAsync(cancellationToken))
         {
+            await EnsureDemoImagesAsync();
             var now = DateTime.Now;
             db.Registration_Requests.AddRange(
-                new Registration_Request { MemberId = 240201, FullName = "Farah Mahmoud", Email = "farah.mahmoud@example.test", AcademicYear = 1, FaceImage = [], IdImage = [], status = RequestStatus.Pending, SubmittedAt = now.AddHours(-3) },
-                new Registration_Request { MemberId = 240202, FullName = "Karim Tarek", Email = "karim.tarek@example.test", AcademicYear = 2, FaceImage = [], IdImage = [], status = RequestStatus.Pending, SubmittedAt = now.AddDays(-1) },
-                new Registration_Request { MemberId = 240203, FullName = "Dina Ashraf", Email = "dina.ashraf@example.test", AcademicYear = 3, FaceImage = [], IdImage = [], status = RequestStatus.Rejected, SubmittedAt = now.AddDays(-3) });
+                new Registration_Request { MemberId = 240201, FullName = "Farah Mahmoud", Email = "farah.mahmoud@example.test", AcademicYear = 1, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, status = RequestStatus.Pending, SubmittedAt = now.AddHours(-3) },
+                new Registration_Request { MemberId = 240202, FullName = "Karim Tarek", Email = "karim.tarek@example.test", AcademicYear = 2, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, status = RequestStatus.Pending, SubmittedAt = now.AddDays(-1) },
+                new Registration_Request { MemberId = 240203, FullName = "Dina Ashraf", Email = "dina.ashraf@example.test", AcademicYear = 3, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, status = RequestStatus.Rejected, SubmittedAt = now.AddDays(-3) });
             await db.SaveChangesAsync(cancellationToken);
         }
 

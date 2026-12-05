@@ -22,10 +22,12 @@ namespace Application.Services
     public class EntryLogService : IEntryLogService
     {
         private readonly IUnitOfWork _unitOfWork;
+        private readonly IImageStorage _imageStorage;
 
-        public EntryLogService(IUnitOfWork unitOfWork)
+        public EntryLogService(IUnitOfWork unitOfWork, IImageStorage imageStorage)
         {
             _unitOfWork = unitOfWork;
+            _imageStorage = imageStorage;
         }
 
 
@@ -68,12 +70,16 @@ namespace Application.Services
 
         public async Task<EntryLogResponseDto?> GetByIdAsync(int id)
         {
-            var log= await _unitOfWork.Repository<EntryLog>().GetByIdAsync(id);
+            var specification = new EntryLogSpecification(new EntryLogFilterDto { Id = id });
+            var log = await _unitOfWork.Repository<EntryLog>()
+                .GetProjectedEntityWithSpecAsync(specification, GetlogSelector());
+
             if (log == null)
-            {
-                throw new KeyNotFoundException($"log with id {id} is not found");
-            }
-            return ToDto(log);
+                throw new KeyNotFoundException($"Log with id {id} is not found.");
+
+            log.FaceImageBase64 = await ReadImageAsBase64Async(log.FaceImagePath);
+
+            return log;
         }
 
 
@@ -100,8 +106,12 @@ namespace Application.Services
         public async Task<PagedResponseDto<EntryLogResponseDto>> SearchAsync(EntryLogFilterDto request)
         {
             var specification = new EntryLogSpecification(request);
-            var logs=await _unitOfWork.Repository<EntryLog>().ListAsync(specification, GetlogSelector());
-            int totalCount=await _unitOfWork.Repository<EntryLog>().CountAsync(specification);
+            var logs = await _unitOfWork.Repository<EntryLog>().ListAsync(specification, GetlogSelector());
+            int totalCount = await _unitOfWork.Repository<EntryLog>().CountAsync(specification);
+
+            foreach (var item in logs)
+                item.FaceImageBase64=await ReadImageAsBase64Async(item.FaceImagePath);
+
             return new PagedResponseDto<EntryLogResponseDto>
             {
                 Items = logs,
@@ -218,6 +228,14 @@ namespace Application.Services
 
         //Helper Methods
 
+        private async Task<string> ReadImageAsBase64Async(string relativePath)
+        {
+            await using var imageStream = await _imageStorage.OpenReadAsync(relativePath);
+            using var memoryStream = new MemoryStream();
+            await imageStream.CopyToAsync(memoryStream);
+            return Convert.ToBase64String(memoryStream.ToArray());
+        }
+
         private static Expression<Func<EntryLog, EntryLogResponseDto>> GetlogSelector()
         {
             return a => new EntryLogResponseDto
@@ -230,7 +248,7 @@ namespace Application.Services
                 MemberId = a.Visitor.MemberId,
                 VisitorName = a.Visitor.FullName,
                 Status = a.Status,
-                FaceImage = a.Visitor.FaceImage
+                FaceImagePath = a.Visitor == null ? null : a.Visitor.FaceImagePath
             };
         }
         private static Expression<Func<EntryLog, EntryLogResponseDto>> ExportAttendanceSelector()
@@ -257,20 +275,5 @@ namespace Application.Services
             };
         }
 
-        public EntryLogResponseDto ToDto(EntryLog entity)
-        {
-            return new EntryLogResponseDto
-            {
-                Id = entity.Id,
-                EventTime = entity.EventTime,
-                LabId = entity.LabId,
-                LabName = entity.Lab?.Name,
-                VisitorId = entity.VisitorId,
-                MemberId = entity.Visitor?.MemberId,
-                VisitorName = entity.Visitor?.FullName,
-                Status = entity.Status,
-                FaceImage = entity.Visitor?.FaceImage
-            };
-        }
     }
 }

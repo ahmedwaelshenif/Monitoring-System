@@ -1,4 +1,5 @@
 using Domain.Enums;
+using System.Text.Json.Serialization;
 
 namespace Application.DTOs.ResponseDtos
 {
@@ -17,6 +18,9 @@ namespace Application.DTOs.ResponseDtos
 
         public EntryStatus Status { get; set; }
 
-        public byte[]? FaceImage { get; set; }
+        [JsonIgnore]
+        public string? FaceImagePath { get; set; }
+
+        public string? FaceImageBase64 { get; set; }
     }
 }

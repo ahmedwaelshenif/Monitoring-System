@@ -55,15 +55,7 @@ const dateText = (value) => value ? new Date(value).toLocaleString() : '—'
 const enumName = (value, choices) => choices[value] ?? String(value ?? '—')
 const alertName = value => enumName(value, ['Food or drink detected', 'Crowded'])
 const getMemberId = record => record?.memberId ?? record?.MemberId ?? record?.memberID ?? record?.MemberID ?? null
-function buildMemberIdsByVisitorId(activeItems = [], inactiveItems = []) {
-  const byId = new Map()
-  for (const visitor of [...activeItems, ...inactiveItems]) {
-    const id = visitor.id ?? visitor.Id
-    if (id != null) byId.set(String(id), getMemberId(visitor))
-  }
-  return byId
-}
-const resolveEntryLogMemberId = (log, memberIdsByVisitorId) => getMemberId(log) ?? memberIdsByVisitorId.get(String(log?.visitorId ?? log?.VisitorId)) ?? null
+const resolveEntryLogMemberId = log => getMemberId(log)
 
 async function api(base, path, options = {}) {
   const root = base.trim().replace(/\/$/, '')
@@ -419,13 +411,7 @@ function LabDetails({ labId, request, refresh, goBack, goToPage, setSelectedLab 
     throw new Error(`Lab #${labId} could not be found.`)
   }, [request, refresh, labId])
   const members = useLoad(() => labId ? request(`/visitor/${labId}?PageNumber=${memberPage}&PageSize=10`) : Promise.resolve({ items: [] }), [request, refresh, labId, memberPage])
-  const visitors = useLoad(() => request('/visitor/Active?pageNumber=1&pageSize=1000'), [request, refresh])
-  const inactiveVisitors = useLoad(() => request('/visitor/inactive?pageNumber=1&pageSize=1000'), [request, refresh])
-  const memberIdsByVisitorId = useMemo(
-    () => buildMemberIdsByVisitorId(visitors.data?.items, inactiveVisitors.data?.items),
-    [visitors.data, inactiveVisitors.data]
-  )
-  const resolveLogMemberId = log => resolveEntryLogMemberId(log, memberIdsByVisitorId)
+  const resolveLogMemberId = log => resolveEntryLogMemberId(log)
   const logs = useLoad(() => labId ? request(`/entryLog/ByLab?LabId=${labId}&PageNumber=1&PageSize=5`) : Promise.resolve({ items: [] }), [request, refresh, labId])
 
   async function updateMembership(action, rawId) {
@@ -465,15 +451,15 @@ function LabDetails({ labId, request, refresh, goBack, goToPage, setSelectedLab 
           <form className="membership-form" onSubmit={e => { e.preventDefault(); updateMembership('add', visitorId) }}><label htmlFor="add-visitor-id">Add member by visitor ID</label><div><input id="add-visitor-id" type="number" min="1" required value={visitorId} onChange={e => setVisitorId(e.target.value)} placeholder="Visitor ID" /><button className="button button-primary" disabled={busy !== ''}><Icon name="plus" size={15} />{busy === 'add' ? 'Adding…' : 'Add member'}</button></div></form>
         </div>
         {members.error ? <ErrorBox message={members.error} retry={members.refresh} /> : members.loading ? <div className="loading">Loading permitted members…</div> : members.data?.items?.length ? <><Table headers={['Visitor', 'Email', 'Year', 'Visitor ID', 'Actions']}>
-          {members.data.items.map(member => <tr key={member.id}><td><div className="person-cell">{avatar(member.faceImage, member.fullName)}<strong>{member.fullName || 'Unnamed visitor'}</strong></div></td><td>{member.email || '—'}</td><td>{member.academicYear ? `Year ${member.academicYear}` : '—'}</td><td className="muted">#{member.id}</td><td><button className="button button-light small" disabled={busy !== ''} onClick={() => updateMembership('remove', member.id)}><Icon name="trash" size={14} />{busy === 'remove' ? 'Removing…' : 'Remove'}</button></td></tr>)}
+          {members.data.items.map(member => <tr key={member.id}><td><div className="person-cell">{avatar(member.faceImageBase64, member.fullName)}<strong>{member.fullName || 'Unnamed visitor'}</strong></div></td><td>{member.email || '—'}</td><td>{member.academicYear ? `Year ${member.academicYear}` : '—'}</td><td className="muted">#{member.id}</td><td><button className="button button-light small" disabled={busy !== ''} onClick={() => updateMembership('remove', member.id)}><Icon name="trash" size={14} />{busy === 'remove' ? 'Removing…' : 'Remove'}</button></td></tr>)}
         </Table><Pager page={memberPage} total={members.data.totalPages} onPage={setMemberPage} /></> : <Empty>No visitors are currently assigned to this lab.</Empty>}
       </Panel>
       <Panel title="Recent logs" subtitle="Latest entry activity recorded for this lab" action={<button className="text-button" onClick={() => { setSelectedLab(String(labId)); goToPage('logs') }}>View all logs <Icon name="arrow-right" size={14} /></button>}>
         {logs.error ? <ErrorBox message={logs.error} retry={logs.refresh} /> : logs.loading ? <div className="loading">Loading recent logs…</div> : logs.data?.items?.length ? <Table headers={['Time', 'Member', 'Member ID', 'Face image', 'Lab', 'Decision']}>
-          {logs.data.items.map(item => { const memberId = resolveLogMemberId(item); return <tr key={item.id} className="clickable-row" tabIndex="0" onClick={() => setSelectedLog(item)} onKeyDown={e => e.key === 'Enter' && setSelectedLog(item)}><td>{dateText(item.eventTime)}</td><td>{item.visitorName || (item.visitorId ? `#${item.visitorId}` : 'Unidentified')}</td><td>{memberId != null && memberId !== '' ? `#${memberId}` : '—'}</td><td>{item.faceImage ? avatar(item.faceImage, item.visitorName) : <span className="muted">—</span>}</td><td>{item.labName || record.name || `Lab #${item.labId}`}</td><td><Status value={item.status} /></td></tr> })}
+          {logs.data.items.map(item => { const memberId = resolveLogMemberId(item); return <tr key={item.id} className="clickable-row" tabIndex="0" onClick={() => setSelectedLog(item)} onKeyDown={e => e.key === 'Enter' && setSelectedLog(item)}><td>{dateText(item.eventTime)}</td><td>{item.visitorName || (item.visitorId ? `#${item.visitorId}` : 'Unidentified')}</td><td>{memberId != null && memberId !== '' ? `#${memberId}` : '—'}</td><td>{item.faceImageBase64 ? avatar(item.faceImageBase64, item.visitorName) : <span className="muted">—</span>}</td><td>{item.labName || record.name || `Lab #${item.labId}`}</td><td><Status value={item.status} /></td></tr> })}
         </Table> : <Empty>No entry logs have been recorded for this lab.</Empty>}
       </Panel>
-      <RecordDetails title={`Entry log #${selectedLog?.id ?? ''}`} record={selectedLog} onClose={() => setSelectedLog(null)} fields={selectedLog ? [['Log ID', `#${selectedLog.id}`], ['Event time', dateText(selectedLog.eventTime)], ['Decision', enumName(selectedLog.status, ['Rejected', 'Accepted'])], ['Visitor', selectedLog.visitorName || 'Unidentified'], ['Visitor ID', selectedLog.visitorId ? `#${selectedLog.visitorId}` : '—'], ['Member ID', resolveLogMemberId(selectedLog) != null && resolveLogMemberId(selectedLog) !== '' ? `#${resolveLogMemberId(selectedLog)}` : '—'], ['Lab', selectedLog.labName || record.name || `Lab #${selectedLog.labId}`]] : []} images={selectedLog ? [['Face image', selectedLog.faceImage]] : []} />
+      <RecordDetails title={`Entry log #${selectedLog?.id ?? ''}`} record={selectedLog} onClose={() => setSelectedLog(null)} fields={selectedLog ? [['Log ID', `#${selectedLog.id}`], ['Event time', dateText(selectedLog.eventTime)], ['Decision', enumName(selectedLog.status, ['Rejected', 'Accepted'])], ['Visitor', selectedLog.visitorName || 'Unidentified'], ['Visitor ID', selectedLog.visitorId ? `#${selectedLog.visitorId}` : '—'], ['Member ID', resolveLogMemberId(selectedLog) != null && resolveLogMemberId(selectedLog) !== '' ? `#${resolveLogMemberId(selectedLog)}` : '—'], ['Lab', selectedLog.labName || record.name || `Lab #${selectedLog.labId}`]] : []} images={selectedLog ? [['Face image', selectedLog.faceImageBase64]] : []} />
     </>}
   </>
 }
@@ -503,13 +489,8 @@ function Logs({ request, apiBase, refresh, selectedLab, setSelectedLab, preset, 
   const [visitorFilters, setVisitorFilters] = useState({ memberId: '', fullName: '', email: '', academicYear: '' })
   const [appliedVisitorFilters, setAppliedVisitorFilters] = useState({ memberId: '', fullName: '', email: '', academicYear: '' })
   const labs = useLoad(() => request('/lab/Active?pageNumber=1&pageSize=1000'), [request, refresh])
-  const visitors = useLoad(() => request('/visitor/Active?pageNumber=1&pageSize=1000'), [request, refresh])
-  const inactiveVisitors = useLoad(() => request('/visitor/inactive?pageNumber=1&pageSize=1000'), [request, refresh])
-  const memberIdsByVisitorId = useMemo(
-    () => buildMemberIdsByVisitorId(visitors.data?.items, inactiveVisitors.data?.items),
-    [visitors.data, inactiveVisitors.data]
-  )
-  const resolveLogMemberId = log => resolveEntryLogMemberId(log, memberIdsByVisitorId)
+  const visitors = useLoad(() => createOpen ? request('/visitor/Active?pageNumber=1&pageSize=100') : Promise.resolve({ items: [] }), [request, refresh, createOpen])
+  const resolveLogMemberId = log => resolveEntryLogMemberId(log)
   const load = useLoad(() => {
     const hasDateFilter = Boolean(range.from || range.to)
     const hasVisitorFilter = Boolean(appliedVisitorFilters.memberId || appliedVisitorFilters.fullName.trim() || appliedVisitorFilters.email.trim() || appliedVisitorFilters.academicYear)
@@ -557,10 +538,10 @@ function Logs({ request, apiBase, refresh, selectedLab, setSelectedLab, preset, 
         <div className="logs-filter-actions"><button type="submit" className="button button-primary">Search</button><button type="button" className="button button-light logs-clear-filters" onClick={() => { const empty = { memberId: '', fullName: '', email: '', academicYear: '' }; setSelectedLab(''); setRange({ from: '', to: '', status: '' }); setVisitorFilters(empty); setAppliedVisitorFilters(empty); setPreset('all'); setPage(1) }}>Clear all filters</button></div>
       </form>
       {load.error ? <ErrorBox message={load.error} retry={load.refresh} /> : load.loading ? <div className="loading">Loading entry logs…</div> : load.data?.items?.length ? <><Table headers={['Time', 'Member', 'Member ID', 'Face image', 'Lab', 'Decision', 'Actions']}>
-        {load.data.items.map(x => { const memberId = resolveLogMemberId(x); return <tr key={x.id} className="clickable-row" tabIndex="0" onClick={() => openLog(x)} onKeyDown={e => e.key === 'Enter' && openLog(x)}><td>{dateText(x.eventTime)}</td><td>{x.visitorName || (x.visitorId ? `#${x.visitorId}` : 'Unidentified')}</td><td>{memberId != null && memberId !== '' ? `#${memberId}` : '—'}</td><td>{x.faceImage ? avatar(x.faceImage, x.visitorName) : <span className="muted">—</span>}</td><td>{x.labName || `Lab #${x.labId}`}</td><td><Status value={x.status} /></td><td><button className="icon-button danger" title="Delete entry log" onClick={e => { e.stopPropagation(); deleteLog(x) }}><Icon name="trash" size={16} /></button></td></tr> })}
+        {load.data.items.map(x => { const memberId = resolveLogMemberId(x); return <tr key={x.id} className="clickable-row" tabIndex="0" onClick={() => openLog(x)} onKeyDown={e => e.key === 'Enter' && openLog(x)}><td>{dateText(x.eventTime)}</td><td>{x.visitorName || (x.visitorId ? `#${x.visitorId}` : 'Unidentified')}</td><td>{memberId != null && memberId !== '' ? `#${memberId}` : '—'}</td><td>{x.faceImage ? avatar(x.faceImageBase64, x.visitorName) : <span className="muted">—</span>}</td><td>{x.labName || `Lab #${x.labId}`}</td><td><Status value={x.status} /></td><td><button className="icon-button danger" title="Delete entry log" onClick={e => { e.stopPropagation(); deleteLog(x) }}><Icon name="trash" size={16} /></button></td></tr> })}
       </Table><Pager page={page} total={load.data.totalPages} onPage={setPage} /></> : <Empty>No logs match this selection.</Empty>}
     </Panel>
-    <RecordDetails title={`Entry log #${record?.id ?? ''}`} record={record} onClose={() => setRecord(null)} fields={record ? [['Log ID', `#${record.id}`], ['Event time', dateText(record.eventTime)], ['Decision', enumName(record.status, ['Rejected', 'Accepted'])], ['Visitor', record.visitorName || 'Unidentified'], ['Visitor ID', record.visitorId ? `#${record.visitorId}` : '—'], ['Member ID', resolveLogMemberId(record) != null && resolveLogMemberId(record) !== '' ? `#${resolveLogMemberId(record)}` : '—'], ['Lab', record.labName || `Lab #${record.labId}`]] : []} images={record ? [['Face image', record.faceImage]] : []} />
+    <RecordDetails title={`Entry log #${record?.id ?? ''}`} record={record} onClose={() => setRecord(null)} fields={record ? [['Log ID', `#${record.id}`], ['Event time', dateText(record.eventTime)], ['Decision', enumName(record.status, ['Rejected', 'Accepted'])], ['Visitor', record.visitorName || 'Unidentified'], ['Visitor ID', record.visitorId ? `#${record.visitorId}` : '—'], ['Member ID', resolveLogMemberId(record) != null && resolveLogMemberId(record) !== '' ? `#${resolveLogMemberId(record)}` : '—'], ['Lab', record.labName || `Lab #${record.labId}`]] : []} images={record ? [['Face image', record.faceImageBase64]] : []} />
     {createOpen && <EntryLogModal labs={labs.data?.items || []} visitors={visitors.data?.items || []} request={request} onClose={() => setCreateOpen(false)} onSaved={() => { setCreateOpen(false); load.refresh(); notify('Entry log created.') }} onError={e => notify(e.message, true)} />}
     {exportOpen && <ExportExcelModal labs={labs.data?.items || []} apiBase={apiBase} onClose={() => setExportOpen(false)} notify={notify} onError={e => notify(e.message, true)} />}
     {rotationOpen && <LogRotationModal request={request} onClose={() => setRotationOpen(false)} notify={notify} onError={e => notify(e.message, true)} />}
@@ -899,22 +880,6 @@ function CleanupLogsModal({ request, onClose, onCleaned, askConfirm, notify, onE
   )
 }
 
-async function fetchVisitorsByStatus(request, active, filters) {
-  const pageSize = 100
-  const makeQuery = page => {
-    const params = new URLSearchParams({ PageNumber: String(page), PageSize: String(pageSize), Active: String(active) })
-    Object.entries(filters).forEach(([key, value]) => {
-      if (key !== 'Active' && value !== '' && value != null) params.set(key, String(value).trim())
-    })
-    return params.toString()
-  }
-  const first = await request(`/visitor/search?${makeQuery(1)}`)
-  const pageCount = Math.max(1, Number(first.totalPages || 1))
-  if (pageCount === 1) return first.items || []
-  const rest = await Promise.all(Array.from({ length: pageCount - 1 }, (_, index) => request(`/visitor/search?${makeQuery(index + 2)}`)))
-  return [...(first.items || []), ...rest.flatMap(result => result.items || [])]
-}
-
 function Visitors({ request, refresh, notify, askConfirm }) {
   const [page, setPage] = useState(1)
   const [labAssignmentVisitor, setLabAssignmentVisitor] = useState(null)
@@ -926,31 +891,26 @@ function Visitors({ request, refresh, notify, askConfirm }) {
   const query = params.toString()
   const hasCriteria = Object.entries(filters).some(([key, value]) => key !== 'Active' && value !== '')
   const anyStatus = !filters.Active
-  const load = useLoad(async () => {
-    if (anyStatus) {
-      const [active, inactive] = await Promise.all([
-        fetchVisitorsByStatus(request, true, filters),
-        fetchVisitorsByStatus(request, false, filters),
-      ])
-      const all = [...active, ...inactive].sort((a, b) => Number(a.id) - Number(b.id))
-      const totalCount = all.length
-      return { items: all.slice((page - 1) * 10, page * 10), pageNumber: page, pageSize: 10, totalCount, totalPages: Math.ceil(totalCount / 10) }
+  const load = useLoad(() => {
+    if (anyStatus || hasCriteria) {
+      const searchParams = new URLSearchParams(query)
+      if (!anyStatus) searchParams.set('Active', filters.Active)
+      return request(`/visitor/search?${searchParams}`)
     }
-    return hasCriteria
-      ? request(`/visitor/search?${new URLSearchParams([...params, ['Active', filters.Active]])}`)
-      : request(`/visitor/${filters.Active === 'false' ? 'inactive' : 'Active'}?pageNumber=${page}&pageSize=10`)
+    return request(`/visitor/${filters.Active === 'false' ? 'inactive' : 'Active'}?pageNumber=${page}&pageSize=10`)
   }, [request, refresh, query, hasCriteria, anyStatus, filters.Active, page])
   const remove = visitor => askConfirm({ title: 'Deactivate this visitor?', message: `${visitor.fullName}'s access record will be archived and can be restored later.`, confirmText: 'Deactivate visitor', danger: true }, async () => { try { await request(`/visitor/${visitor.id}`, { method: 'DELETE' }); notify('Visitor deactivated.'); load.refresh() } catch (e) { notify(e.message, true) } })
   const restore = async visitor => { try { await request(`/visitor/${visitor.id}/restore`, { method: 'PUT' }); notify('Visitor restored.'); load.refresh() } catch (e) { notify(e.message, true) } }
+  async function openVisitor(visitor) { try { setRecord(await request(`/visitor/${visitor.id}`)) } catch (e) { notify(e.message, true) } }
   const permanentDelete = visitor => askConfirm({ title: 'Permanently delete this visitor?', message: `This permanently removes ${visitor.fullName} and cannot be undone.`, confirmText: 'Permanently delete', danger: true }, async () => { try { await request(`/visitor/${visitor.id}/permanent`, { method: 'DELETE' }); notify('Visitor permanently deleted.'); load.refresh() } catch (e) { notify(e.message, true) } })
   return <><PageTitle eyebrow="DIRECTORY" title="Visitors" description="Browse people with monitoring access and review their profile details." />
     <Panel title="All visitors" subtitle={load.data ? `${load.data.totalCount} matching visitors` : 'Registered visitor access'}>
       <FilterBar fields={[{ name: 'MemberId', label: 'Member ID', type: 'number', min: 1 }, { name: 'FullName', label: 'Full name', placeholder: 'Search by name' }, { name: 'Email', label: 'Email', placeholder: 'Search by email' }, { name: 'AcademicYear', label: 'Academic year', options: [['1', 'Year 1'], ['2', 'Year 2'], ['3', 'Year 3'], ['4', 'Year 4']] }, { name: 'Active', label: 'Status', anyLabel: 'Any status', options: [['true', 'Active'], ['false', 'Inactive']] }]} values={draft} onChange={(key, value) => setDraft(s => ({ ...s, [key]: value }))} onSubmit={e => { e.preventDefault(); setPage(1); setFilters({ ...draft, MemberId: draft.MemberId.trim() }) }} onClear={() => { const cleared = { MemberId: '', FullName: '', Email: '', AcademicYear: '', Active: '' }; setDraft(cleared); setFilters(cleared); setPage(1) }} />
       {load.error ? <ErrorBox message={load.error} retry={load.refresh} /> : load.loading ? <div className="loading">Loading visitors…</div> : load.data?.items?.length ? <><Table headers={['Visitor', 'Email', 'Academic year', 'Member ID', 'Actions']}>
-        {load.data.items.map(m => <tr key={m.id} className="clickable-row" tabIndex="0" onClick={() => setRecord(m)} onKeyDown={e => e.key === 'Enter' && setRecord(m)}><td><div className="person-cell">{avatar(m.faceImage, m.fullName)}<strong>{m.fullName}</strong></div></td><td>{m.email}</td><td>Year {m.academicYear}</td><td className="muted">{m.memberId != null ? `#${m.memberId}` : '—'}</td><td>{m.active ? <div className="row-actions"><button className="button button-light small" onClick={e => { e.stopPropagation(); setLabAssignmentVisitor(m) }}><Icon name="building" size={14} /> Add lab</button><button className="button button-light small deactivate-action" onClick={e => { e.stopPropagation(); remove(m) }}><Icon name="user-round-x" size={14} /> Deactivate</button></div> : <div className="row-actions"><button className="button button-light" onClick={e => { e.stopPropagation(); restore(m) }}>Restore</button><button className="button button-danger small" onClick={e => { e.stopPropagation(); permanentDelete(m) }}>Delete permanently</button></div>}</td></tr>)}
+        {load.data.items.map(m => <tr key={m.id} className="clickable-row" tabIndex="0" onClick={() => openVisitor(m)} onKeyDown={e => e.key === 'Enter' && openVisitor(m)}><td><div className="person-cell">{avatar(m.faceImageBase64, m.fullName)}<strong>{m.fullName}</strong></div></td><td>{m.email}</td><td>Year {m.academicYear}</td><td className="muted">{m.memberId != null ? `#${m.memberId}` : '—'}</td><td>{m.active ? <div className="row-actions"><button className="button button-light small" onClick={e => { e.stopPropagation(); setLabAssignmentVisitor(m) }}><Icon name="building" size={14} /> Add lab</button><button className="button button-light small deactivate-action" onClick={e => { e.stopPropagation(); remove(m) }}><Icon name="user-round-x" size={14} /> Deactivate</button></div> : <div className="row-actions"><button className="button button-light" onClick={e => { e.stopPropagation(); restore(m) }}>Restore</button><button className="button button-danger small" onClick={e => { e.stopPropagation(); permanentDelete(m) }}>Delete permanently</button></div>}</td></tr>)}
       </Table><Pager page={page} total={load.data.totalPages} onPage={setPage} /></> : <Empty>No visitors found.</Empty>}
     </Panel>
-    <RecordDetails title={record?.fullName || 'Visitor'} record={record} onClose={() => setRecord(null)} fields={record ? [['Visitor ID', `#${record.id}`], ['Member ID', record.memberId != null ? `#${record.memberId}` : '—'], ['Full name', record.fullName], ['Email', record.email], ['Academic year', `Year ${record.academicYear}`], ['Access status', record.active ? 'Active' : 'Inactive']] : []} images={record ? [['Face image', record.faceImage], ['ID image', record.idImage]] : []} />
+    <RecordDetails title={record?.fullName || 'Visitor'} record={record} onClose={() => setRecord(null)} fields={record ? [['Visitor ID', `#${record.id}`], ['Member ID', record.memberId != null ? `#${record.memberId}` : '—'], ['Full name', record.fullName], ['Email', record.email], ['Academic year', `Year ${record.academicYear}`], ['Access status', record.active ? 'Active' : 'Inactive']] : []} images={record ? [['Face image', record.faceImageBase64], ['ID image', record.idImageBase64]] : []} />
     {labAssignmentVisitor && <VisitorLabModal visitor={labAssignmentVisitor} request={request} onClose={() => setLabAssignmentVisitor(null)} onAdded={labId => { setLabAssignmentVisitor(null); notify(`Lab #${labId} added for ${labAssignmentVisitor.fullName}.`) }} onError={error => notify(error.message, true)} />}
   </>
 }
@@ -1051,10 +1011,10 @@ function Requests({ request, refresh, notify, askConfirm }) {
     <Panel title="Incoming requests" subtitle={load.data ? `${load.data.totalCount} matching requests` : 'Review submissions'}>
       <FilterBar fields={[{ name: 'MemberId', label: 'Student ID', type: 'number', min: 1 }, { name: 'Id', label: 'Request ID', type: 'number', min: 1 }, { name: 'FullName', label: 'Full name', placeholder: 'Search by name' }, { name: 'Email', label: 'Email', placeholder: 'Search by email' }, { name: 'AcademicYear', label: 'Academic year', options: [['1', 'Year 1'], ['2', 'Year 2'], ['3', 'Year 3'], ['4', 'Year 4']] }, { name: 'Status', label: 'Status', options: [['0', 'Pending'], ['1', 'Rejected'], ['2', 'Accepted']] }]} values={draft} onChange={(key, value) => setDraft(s => ({ ...s, [key]: value }))} onSubmit={e => { e.preventDefault(); setPage(1); setFilters({ ...draft }) }} onClear={() => { setDraft({ MemberId: '', Id: '', FullName: '', Email: '', AcademicYear: '', Status: '' }); setFilters({}); setPage(1) }} />
       {load.error ? <ErrorBox message={load.error} retry={load.refresh} /> : load.loading ? <div className="loading">Loading requests…</div> : load.data?.items?.length ? <><Table headers={['Applicant', 'Email', 'Member ID', 'Year', 'Submitted', 'Status', 'Actions']}>
-        {load.data.items.map(x => <tr key={x.id} className="clickable-row" tabIndex="0" onClick={() => openRequest(x)} onKeyDown={e => e.key === 'Enter' && openRequest(x)}><td><div className="person-cell">{avatar(x.faceImage, x.fullName)}<strong>{x.fullName}</strong></div></td><td>{x.email}</td><td>#{x.memberId}</td><td>Year {x.academicYear}</td><td>{dateText(x.submittedAt)}</td><td><Status kind="request" value={x.status} /></td><td>{x.status === 0 ? <div className="row-actions"><button className="button button-primary small" onClick={e => { e.stopPropagation(); decide(x, 'approve') }}>Approve</button><button className="button button-light small" onClick={e => { e.stopPropagation(); decide(x, 'reject') }}>Reject</button></div> : <span className="muted">Processed</span>}</td></tr>)}
+        {load.data.items.map(x => <tr key={x.id} className="clickable-row" tabIndex="0" onClick={() => openRequest(x)} onKeyDown={e => e.key === 'Enter' && openRequest(x)}><td><div className="person-cell">{avatar(x.faceImageBase64, x.fullName)}<strong>{x.fullName}</strong></div></td><td>{x.email}</td><td>#{x.memberId}</td><td>Year {x.academicYear}</td><td>{dateText(x.submittedAt)}</td><td><Status kind="request" value={x.status} /></td><td>{x.status === 0 ? <div className="row-actions"><button className="button button-primary small" onClick={e => { e.stopPropagation(); decide(x, 'approve') }}>Approve</button><button className="button button-light small" onClick={e => { e.stopPropagation(); decide(x, 'reject') }}>Reject</button></div> : <span className="muted">Processed</span>}</td></tr>)}
       </Table><Pager page={page} total={load.data.totalPages} onPage={setPage} /></> : <Empty>No registration requests.</Empty>}
     </Panel>
-    <RecordDetails title={record?.fullName || 'Registration request'} record={record} onClose={() => setRecord(null)} fields={record ? [['Request ID', `#${record.id}`], ['Member ID', `#${record.memberId}`], ['Full name', record.fullName], ['Email', record.email], ['Academic year', `Year ${record.academicYear}`], ['Submitted', dateText(record.submittedAt)], ['Status', <Status kind="request" value={record.status} />]] : []} images={record ? [['Face image', record.faceImage], ['ID image', record.idImage]] : []} actions={record?.status === 0 && <><button className="button button-light small" onClick={() => decide(record, 'reject', () => setRecord(null))}>Reject</button><button className="button button-primary small" onClick={() => decide(record, 'approve', () => setRecord(null))}>Approve</button></>} />
+    <RecordDetails title={record?.fullName || 'Registration request'} record={record} onClose={() => setRecord(null)} fields={record ? [['Request ID', `#${record.id}`], ['Member ID', `#${record.memberId}`], ['Full name', record.fullName], ['Email', record.email], ['Academic year', `Year ${record.academicYear}`], ['Submitted', dateText(record.submittedAt)], ['Status', <Status kind="request" value={record.status} />]] : []} images={record ? [['Face image', record.faceImageBase64], ['ID image', record.idImageBase64]] : []} actions={record?.status === 0 && <><button className="button button-light small" onClick={() => decide(record, 'reject', () => setRecord(null))}>Reject</button><button className="button button-primary small" onClick={() => decide(record, 'approve', () => setRecord(null))}>Approve</button></>} />
     {createOpen && <RegistrationModal request={request} onClose={() => setCreateOpen(false)} onSaved={() => { setCreateOpen(false); load.refresh(); notify('Registration request submitted.') }} onError={e => notify(e.message, true)} />}
     {approval && <ApproveRequestModal item={approval.item} labs={labs.data?.items || []} loading={labs.loading} error={labs.error} retry={labs.refresh} request={request} onClose={() => setApproval(null)} onError={e => notify(e.message, true)} onSaved={() => { approval.onDone(); setApproval(null); setRecord(null); load.refresh(); notify('Request approved and lab access assigned.') }} />}
   </>

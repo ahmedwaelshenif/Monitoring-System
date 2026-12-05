@@ -1,4 +1,4 @@
-﻿using Application.DTOs;
+using Application.DTOs;
 using Application.DTOs.RequestDtos;
 using Application.DTOs.ResponseDtos;
 using Domain.Entities;
@@ -18,7 +18,7 @@ namespace Application.Interfaces.Services
         Task DeleteAsync(int id);
 
         Task AcceptAsync(int id, List<int> LabIds);
-        Task RejectAsync(int id);
+        Task RejectAsync(int id,string ?reason);
 
         Task<PagedResponseDto<RegistrationResponseDto>> SearchAsync(RegistrationRequestFilterDto request);
 
