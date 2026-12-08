@@ -1,3 +1,4 @@
+using Application.Common;
 using Application.Common.Exceptions;
 using Application.DTOs.RequestDtos;
 using Application.DTOs.ResponseDtos;
@@ -52,7 +53,7 @@ namespace Application.Services
 
         public async Task<int> CountStatus(bool status, DateOnly date)
         {
-            var startOfDay = date.ToDateTime(TimeOnly.MinValue);
+            var startOfDay = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
             var endOfDay = startOfDay.AddDays(1);
 
             var targetStatus = status
@@ -77,7 +78,8 @@ namespace Application.Services
             if (log == null)
                 throw new KeyNotFoundException($"Log with id {id} is not found.");
 
-            log.FaceImageBase64 = await ReadImageAsBase64Async(log.FaceImagePath);
+            if (!string.IsNullOrWhiteSpace(log.FaceImagePath))
+                log.FaceImageBase64 = await _imageStorage.ReadAsBase64Async(log.FaceImagePath);
 
             return log;
         }
@@ -92,6 +94,9 @@ namespace Application.Services
 
         public async Task<PagedResponseDto<EntryLogResponseDto>> GetByDateRangeAsync(DateTime fromDate, DateTime toDate, int pageNumber, int pageSize,EntryStatus? status= null)
         {
+            fromDate = fromDate.NormalizeToUtc();
+            toDate = toDate.NormalizeToUtc();
+
             if (toDate < fromDate)
                 throw new ArgumentException("End date can't be earlier than start date.");
 
@@ -110,7 +115,10 @@ namespace Application.Services
             int totalCount = await _unitOfWork.Repository<EntryLog>().CountAsync(specification);
 
             foreach (var item in logs)
-                item.FaceImageBase64=await ReadImageAsBase64Async(item.FaceImagePath);
+            {
+                if (!string.IsNullOrWhiteSpace(item.FaceImagePath))
+                    item.FaceImageBase64 = await _imageStorage.ReadAsBase64Async(item.FaceImagePath);
+            }
 
             return new PagedResponseDto<EntryLogResponseDto>
             {
@@ -130,6 +138,9 @@ namespace Application.Services
 
         public async Task<byte[]> ExportAttendanceToExcelAsync(DateTime fromDate, DateTime toDate, int? labId = null)
         {
+            fromDate = fromDate.NormalizeToUtc();
+            toDate = toDate.NormalizeToUtc();
+
             if (toDate < fromDate)
                 throw new ArgumentException ("toDate can't be earlier than fromDate.");
 
@@ -145,7 +156,7 @@ namespace Application.Services
             worksheet.Cell(1, 1).Value = "Lab Attendance Report";
             worksheet.Cell(1, 1).Style.Font.Bold = true;
             worksheet.Cell(1, 1).Style.Font.FontSize = 16;
-            worksheet.Cell(2, 1).Value = $"Range: {fromDate:yyyy-MM-dd HH:mm} to {toDate:yyyy-MM-dd HH:mm}";
+            worksheet.Cell(2, 1).Value = $"Range: {fromDate:yyyy-MM-dd HH:mm} to {toDate:yyyy-MM-dd HH:mm} UTC";
             // Headers (Row 4)
             string[] headers = ["#", "Date & Time", "Student ID", "Full Name", "Academic Year", "Lab", "Status"];
             for (int i = 0; i < headers.Length; i++)
@@ -228,14 +239,6 @@ namespace Application.Services
 
         //Helper Methods
 
-        private async Task<string> ReadImageAsBase64Async(string relativePath)
-        {
-            await using var imageStream = await _imageStorage.OpenReadAsync(relativePath);
-            using var memoryStream = new MemoryStream();
-            await imageStream.CopyToAsync(memoryStream);
-            return Convert.ToBase64String(memoryStream.ToArray());
-        }
-
         private static Expression<Func<EntryLog, EntryLogResponseDto>> GetlogSelector()
         {
             return a => new EntryLogResponseDto
@@ -268,7 +271,7 @@ namespace Application.Services
         {
             return new EntryLog
             {
-                EventTime = req.EventTime,
+                EventTime = req.EventTime.NormalizeToUtc(),
                 LabId = req.LabId,
                 VisitorId = req.VisitorId,
                 Status = req.status

@@ -51,15 +51,11 @@ namespace MonitoringSystemApp.Controllers
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetById(int id)
         {
-            try
-            {
+
                 var result = await _entryLogService.GetByIdAsync(id);
                 return Ok(result);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
+
+
         }
 
 
@@ -107,17 +103,11 @@ namespace MonitoringSystemApp.Controllers
                                 [FromQuery] DateTime toDate,
                                 [FromQuery] int? labId = null)
         {
-            try
-            {
+
                 var fileBytes = await _entryLogService.ExportAttendanceToExcelAsync(fromDate, toDate, labId);
                 string fileName = $"Attendance_{fromDate:yyyyMMdd_HHmm}_to_{toDate:yyyyMMdd_HHmm}.xlsx";
                 string contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
                 return File(fileBytes, contentType, fileName);
-            }
-            catch(ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
         }
 
         [HttpGet("rotation-config")]

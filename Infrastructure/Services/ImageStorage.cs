@@ -1,5 +1,6 @@
 using Application.Interfaces.Services;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 
 namespace Infrastructure.Services;
 
@@ -12,7 +13,7 @@ public sealed class ImageStorage : IImageStorage
     private const int MaxImageBytes = 5 * 1024 * 1024;
     private readonly string _rootPath;
 
-    public ImageStorage(IConfiguration configuration)
+    public ImageStorage(IConfiguration configuration, IHostEnvironment environment)
     {
         var configuredRoot = configuration["ImageStorage:RootPath"];
         var root = string.IsNullOrWhiteSpace(configuredRoot)
@@ -20,7 +21,9 @@ public sealed class ImageStorage : IImageStorage
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "MonitoringSystem",
                 "Images")
-            : configuredRoot;
+            : Path.IsPathRooted(configuredRoot)
+                ? configuredRoot
+                : Path.Combine(environment.ContentRootPath, configuredRoot);
 
         _rootPath = Path.GetFullPath(root);
     }
@@ -136,6 +139,19 @@ public sealed class ImageStorage : IImageStorage
             File.Delete(fullPath);
 
         return Task.CompletedTask;
+    }
+
+    public async Task<string?> ReadAsBase64Async(
+        string? relativePath,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath))
+            return null;
+
+        await using var imageStream = await OpenReadAsync(relativePath, cancellationToken);
+        using var memoryStream = new MemoryStream();
+        await imageStream.CopyToAsync(memoryStream, cancellationToken);
+        return Convert.ToBase64String(memoryStream.ToArray());
     }
 
     private string ResolvePath(string relativePath)

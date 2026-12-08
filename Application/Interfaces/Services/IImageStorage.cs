@@ -20,4 +20,8 @@ public interface IImageStorage
     Task DeleteAsync(
         string relativePath,
         CancellationToken cancellationToken = default);
+
+    Task<string?> ReadAsBase64Async(
+        string? relativePath,
+        CancellationToken cancellationToken = default);
 }

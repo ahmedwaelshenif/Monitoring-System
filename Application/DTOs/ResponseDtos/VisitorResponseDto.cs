@@ -30,5 +30,8 @@ namespace Application.DTOs.ResponseDtos
         public string? FaceImageBase64 { get; set; }
 
         public string? IdImageBase64 { get; set; }
+
+        public DateTime? MembershipStartDate { get; set; }
+        public DateTime? MembershipEndDate { get; set; }
     }
 }

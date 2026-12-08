@@ -108,19 +108,11 @@ namespace Application.Services
             {
                 Id = a.Id,
                 LabId = a.LabId,
-                warning = a.warning
+                warning = a.warning,
+                LabName=a.Lab.Name
             };
         }
-        public WarningResponseDto ToDto (Warning entity)
-        {
-            WarningResponseDto res = new();
 
-            res.Id = entity.Id;
-            res.Lab = entity.Lab;
-            res.LabId = entity.LabId;
-            res.warning = entity.warning;
-            return res;
-        }
        public Warning ToEntity (WarningRequestDto request)
         {
             Warning res = new();

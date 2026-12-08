@@ -32,3 +32,6 @@ project.assets.json
 *.publishsettings
 *.tmp
 *.log
+
+## Local image storage
+Images/

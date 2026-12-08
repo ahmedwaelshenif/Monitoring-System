@@ -1,6 +1,6 @@
 ﻿using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
-
+using Application.Common.Exceptions;
 namespace MonitoringSystemApp.Errors;
 
 public sealed class ApiExceptionHandler : IExceptionHandler
@@ -56,6 +56,3 @@ public sealed class ApiExceptionHandler : IExceptionHandler
     }
 }
 
-public sealed class ConflictException(string message) : Exception(message);
-
-public sealed class BusinessRuleException(string message) : Exception(message);

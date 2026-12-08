@@ -110,10 +110,6 @@ namespace Infrastructure.Repositories
         {
             _dbSet.RemoveRange(entities);
         }
-        public async Task<int> SaveChangesAsync()
-        {
-            return await _context.SaveChangesAsync();
-        }
 
         public async Task<int> CountAsync(Expression<Func<T, bool>>? criteria = null)
         {
@@ -128,7 +124,7 @@ namespace Infrastructure.Repositories
         {
             var query = SpecificationEvaluator.GetQuery(
                 _dbSet.AsQueryable(),
-                specification);
+                specification).AsNoTracking();
 
             return await query.ToListAsync();
         }
@@ -137,7 +133,7 @@ namespace Infrastructure.Repositories
         {
             var query = SpecificationEvaluator.GetQuery(
                 _context.Set<T>(),
-                spec);
+                spec).AsNoTracking();
 
             return await query
                 .Select(selector)

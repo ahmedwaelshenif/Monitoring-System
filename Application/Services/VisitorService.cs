@@ -92,7 +92,7 @@ namespace Application.Services
 
             foreach (var item in visitor)
             {
-                item.FaceImageBase64 = await ReadImageAsBase64Async(item.FaceImagePath);
+                item.FaceImageBase64 = await _imageStorage.ReadAsBase64Async(item.FaceImagePath);
             }
 
             return new PagedResponseDto<VisitorResponseDto>
@@ -151,8 +151,8 @@ namespace Application.Services
             }
 
             
-            visitor.FaceImageBase64 = await ReadImageAsBase64Async(visitor.FaceImagePath);
-            visitor.IdImageBase64 = await ReadImageAsBase64Async(visitor.IdImagePath);
+            visitor.FaceImageBase64 = await _imageStorage.ReadAsBase64Async(visitor.FaceImagePath);
+            visitor.IdImageBase64 = await _imageStorage.ReadAsBase64Async(visitor.IdImagePath);
             
             return visitor;
             
@@ -195,7 +195,9 @@ namespace Application.Services
                 Email = a.Email,
                 Active = a.Active,
                 Id=a.Id,
-                FullName=a.FullName
+                FullName=a.FullName,
+                MembershipStartDate = a.MembershipStartDate,
+                MembershipEndDate = a.MembershipEndDate
             };
         }
         private static Expression<Func<Visitor, VisitorResponseDto>> GetVisitorDetailsSelector()
@@ -209,7 +211,9 @@ namespace Application.Services
                 FaceImagePath = a.FaceImagePath,
                 IdImagePath = a.IdImagePath,
                 Email = a.Email,
-                Active = a.Active
+                Active = a.Active,
+                MembershipStartDate=a.MembershipStartDate,
+                MembershipEndDate=a.MembershipEndDate
             };
         }
 
@@ -230,14 +234,6 @@ namespace Application.Services
 
             if (!usedByVisitor && !usedByRequest)
                 await _imageStorage.DeleteAsync(path);
-        }
-
-        private async Task<string> ReadImageAsBase64Async(string relativePath)
-        {
-            await using var imageStream = await _imageStorage.OpenReadAsync(relativePath);
-            using var memoryStream = new MemoryStream();
-            await imageStream.CopyToAsync(memoryStream);
-            return Convert.ToBase64String(memoryStream.ToArray());
         }
 
 

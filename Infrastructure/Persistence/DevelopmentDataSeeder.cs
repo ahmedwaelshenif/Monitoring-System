@@ -68,16 +68,17 @@ public static class DevelopmentDataSeeder
             // These shared 1x1 JPEG placeholders make demo records render in the UI.
             // Empty embeddings keep them out of real face-recognition use.
             await EnsureDemoImagesAsync();
+            var now = DateTime.UtcNow;
             var visitors = new[]
             {
-                new Visitor { MemberId = 240101, FullName = "Maya Hassan", Email = "maya.hassan@example.test", AcademicYear = 2, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [] },
-                new Visitor { MemberId = 240102, FullName = "Omar Khaled", Email = "omar.khaled@example.test", AcademicYear = 3, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [] },
-                new Visitor { MemberId = 240103, FullName = "Lina Mostafa", Email = "lina.mostafa@example.test", AcademicYear = 1, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [] },
-                new Visitor { MemberId = 240104, FullName = "Youssef Adel", Email = "youssef.adel@example.test", AcademicYear = 4, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [] },
-                new Visitor { MemberId = 240105, FullName = "Nour Ibrahim", Email = "nour.ibrahim@example.test", AcademicYear = 2, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [] },
-                new Visitor { MemberId = 240106, FullName = "Adam Farouk", Email = "adam.farouk@example.test", AcademicYear = 3, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [] },
-                new Visitor { MemberId = 240107, FullName = "Salma Nabil", Email = "salma.nabil@example.test", AcademicYear = 1, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [] },
-                new Visitor { MemberId = 240108, FullName = "Ziad Samir", Email = "ziad.samir@example.test", AcademicYear = 4, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [] }
+                new Visitor { MemberId = 240101, FullName = "Maya Hassan", Email = "maya.hassan@example.test", AcademicYear = 2, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [], MembershipStartDate = now.AddDays(-20), MembershipEndDate = now.AddDays(40) },
+                new Visitor { MemberId = 240102, FullName = "Omar Khaled", Email = "omar.khaled@example.test", AcademicYear = 3, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [], MembershipStartDate = now.AddDays(-15), MembershipEndDate = now.AddDays(75) },
+                new Visitor { MemberId = 240103, FullName = "Lina Mostafa", Email = "lina.mostafa@example.test", AcademicYear = 1, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [], MembershipStartDate = now.AddDays(-10), MembershipEndDate = now.AddDays(20) },
+                new Visitor { MemberId = 240104, FullName = "Youssef Adel", Email = "youssef.adel@example.test", AcademicYear = 4, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [], MembershipStartDate = now.AddDays(-30), MembershipEndDate = now.AddDays(60) },
+                new Visitor { MemberId = 240105, FullName = "Nour Ibrahim", Email = "nour.ibrahim@example.test", AcademicYear = 2, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [], MembershipStartDate = now.AddDays(-5), MembershipEndDate = now.AddDays(25) },
+                new Visitor { MemberId = 240106, FullName = "Adam Farouk", Email = "adam.farouk@example.test", AcademicYear = 3, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [], MembershipStartDate = now.AddDays(-45), MembershipEndDate = now.AddDays(45) },
+                new Visitor { MemberId = 240107, FullName = "Salma Nabil", Email = "salma.nabil@example.test", AcademicYear = 1, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [], MembershipStartDate = now.AddDays(-7), MembershipEndDate = now.AddDays(83) },
+                new Visitor { MemberId = 240108, FullName = "Ziad Samir", Email = "ziad.samir@example.test", AcademicYear = 4, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, EmbeddingData = [], MembershipStartDate = now.AddDays(-12), MembershipEndDate = now.AddDays(18) }
             };
 
             void AssignLabs(Visitor visitor, params int[] indexes)
@@ -130,7 +131,7 @@ public static class DevelopmentDataSeeder
         if (!await db.Registration_Requests.AnyAsync(cancellationToken))
         {
             await EnsureDemoImagesAsync();
-            var now = DateTime.Now;
+            var now = DateTime.UtcNow;
             db.Registration_Requests.AddRange(
                 new Registration_Request { MemberId = 240201, FullName = "Farah Mahmoud", Email = "farah.mahmoud@example.test", AcademicYear = 1, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, status = RequestStatus.Pending, SubmittedAt = now.AddHours(-3) },
                 new Registration_Request { MemberId = 240202, FullName = "Karim Tarek", Email = "karim.tarek@example.test", AcademicYear = 2, FaceImagePath = demoFaceImagePath!, IdImagePath = demoIdImagePath!, status = RequestStatus.Pending, SubmittedAt = now.AddDays(-1) },
@@ -140,7 +141,7 @@ public static class DevelopmentDataSeeder
 
         if (!await db.EntryLogs.AnyAsync(cancellationToken))
         {
-            var now = DateTime.Now;
+            var now = DateTime.UtcNow;
             var logs = Enumerable.Range(0, 28).Select(index => new EntryLog
             {
                 LabId = labs[index % labs.Count].Id,

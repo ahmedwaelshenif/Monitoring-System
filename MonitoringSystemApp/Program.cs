@@ -1,14 +1,10 @@
-using Application.Interfaces.Repositories;
+using Application.Common;
 using Application.Interfaces.Services;
-using Application.Services;
 using Domain.Entities;
 using Infrastructure;
 using Infrastructure.Persistence;
-using Infrastructure.Repositories;
-using Infrastructure.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using MonitoringSystemApp.Controllers;
 using MonitoringSystemApp.Errors;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -20,67 +16,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
-builder.Services.AddInfrastructure(builder.Configuration);
-
-builder.Services.AddHttpClient<IEmbeddingService, EmbeddingService>(client =>
-{
-    client.BaseAddress = new Uri("http://127.0.0.1:8100/");
-});
-
-
-// Repositories
-
-builder.Services.AddScoped(
-    typeof(IGenericRepository<>),
-    typeof(GenericRepository<>));
-
-builder.Services.AddScoped<
-    IUnitOfWork,
-    UnitOfWork>();
-
-// Services
-
-builder.Services.AddScoped<
-    IRegistrationRequestService,
-    RegistrationRequestService>();
-
-builder.Services.AddScoped<
-    IVisitorService,
-    VisitorService>();
-
-builder.Services.AddScoped<
-    IDashboardAccountService,
-    DashboardAccountService>();
-
-builder.Services.AddScoped<
-    IEntryLogService,
-    EntryLogService>();
-
-builder.Services.AddScoped<
-    ILabService,
-    LabService>();
-
-builder.Services.AddScoped<
-    IWarningService,
-    WarningService>();
-
-builder.Services.AddScoped<
-    IEmailService,
-    EmailService>();
-
-builder.Services.AddSingleton<
-    IImageStorage,
-    ImageStorage>();
-
-
-
-
-builder.Services.AddScoped<IPasswordHasher<DashboardAccount>,
-    PasswordHasher<DashboardAccount>>();
-
-//Back ground worker
-builder.Services.AddHostedService<
-    LogRotationBackgroundService>();
+builder.Services
+    .AddApplication()
+    .AddInfrastructure(builder.Configuration);
 
 // ExceptionHandler
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();

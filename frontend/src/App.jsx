@@ -366,7 +366,7 @@ function CampusPulse({ request, refresh, openLabDetails, goToPage, openLabs }) {
           })}</div> : <Empty>No recent entry activity.</Empty>}
         </section>
         <section className="pulse-side-card"><div className="pulse-side-heading"><div><span className="eyebrow">NEEDS ATTENTION</span><h2>Warnings</h2></div><span className="map-alert-count">{warnings.data?.totalCount ?? '—'}</span></div>
-          {warnings.loading ? <div className="loading">Loading warnings…</div> : warningItems.length ? <div className="pulse-feed">{warningItems.slice(0, 5).map(warning => <button key={warning.id} className="pulse-feed-row" onClick={() => warning.labId && openLabDetails(warning.labId)} disabled={!warning.labId}><span className="pulse-warning-icon"><Icon name="triangle-alert" size={15} /></span><span className="pulse-feed-copy"><strong>{alertName(warning.warning)}</strong><small>{rooms.find(lab => Number(lab.id) === Number(warning.labId))?.name || `Lab #${warning.labId}`}</small></span><Icon name="arrow-up-right" size={14} /></button>)}</div> : <Empty>No warnings reported.</Empty>}
+          {warnings.loading ? <div className="loading">Loading warnings…</div> : warningItems.length ? <div className="pulse-feed">{warningItems.slice(0, 5).map(warning => <button key={warning.id} className="pulse-feed-row" onClick={() => warning.labId && openLabDetails(warning.labId)} disabled={!warning.labId}><span className="pulse-warning-icon"><Icon name="triangle-alert" size={15} /></span><span className="pulse-feed-copy"><strong>{alertName(warning.warning)}</strong><small>{warning.labName || rooms.find(lab => Number(lab.id) === Number(warning.labId))?.name || `Lab #${warning.labId}`}</small></span><Icon name="arrow-up-right" size={14} /></button>)}</div> : <Empty>No warnings reported.</Empty>}
         </section>
       </aside>
     </div> : labs.error ? null : <Empty>No active labs are available.</Empty>}
@@ -488,7 +488,7 @@ function Logs({ request, apiBase, refresh, selectedLab, setSelectedLab, preset, 
   const [range, setRange] = useState({ from: '', to: '', status: '' })
   const [visitorFilters, setVisitorFilters] = useState({ memberId: '', fullName: '', email: '', academicYear: '' })
   const [appliedVisitorFilters, setAppliedVisitorFilters] = useState({ memberId: '', fullName: '', email: '', academicYear: '' })
-  const labs = useLoad(() => request('/lab/Active?pageNumber=1&pageSize=1000'), [request, refresh])
+  const labs = useLoad(() => request('/lab/Active?pageNumber=1&pageSize=100'), [request, refresh])
   const visitors = useLoad(() => createOpen ? request('/visitor/Active?pageNumber=1&pageSize=100') : Promise.resolve({ items: [] }), [request, refresh, createOpen])
   const resolveLogMemberId = log => resolveEntryLogMemberId(log)
   const load = useLoad(() => {
@@ -538,7 +538,7 @@ function Logs({ request, apiBase, refresh, selectedLab, setSelectedLab, preset, 
         <div className="logs-filter-actions"><button type="submit" className="button button-primary">Search</button><button type="button" className="button button-light logs-clear-filters" onClick={() => { const empty = { memberId: '', fullName: '', email: '', academicYear: '' }; setSelectedLab(''); setRange({ from: '', to: '', status: '' }); setVisitorFilters(empty); setAppliedVisitorFilters(empty); setPreset('all'); setPage(1) }}>Clear all filters</button></div>
       </form>
       {load.error ? <ErrorBox message={load.error} retry={load.refresh} /> : load.loading ? <div className="loading">Loading entry logs…</div> : load.data?.items?.length ? <><Table headers={['Time', 'Member', 'Member ID', 'Face image', 'Lab', 'Decision', 'Actions']}>
-        {load.data.items.map(x => { const memberId = resolveLogMemberId(x); return <tr key={x.id} className="clickable-row" tabIndex="0" onClick={() => openLog(x)} onKeyDown={e => e.key === 'Enter' && openLog(x)}><td>{dateText(x.eventTime)}</td><td>{x.visitorName || (x.visitorId ? `#${x.visitorId}` : 'Unidentified')}</td><td>{memberId != null && memberId !== '' ? `#${memberId}` : '—'}</td><td>{x.faceImage ? avatar(x.faceImageBase64, x.visitorName) : <span className="muted">—</span>}</td><td>{x.labName || `Lab #${x.labId}`}</td><td><Status value={x.status} /></td><td><button className="icon-button danger" title="Delete entry log" onClick={e => { e.stopPropagation(); deleteLog(x) }}><Icon name="trash" size={16} /></button></td></tr> })}
+        {load.data.items.map(x => { const memberId = resolveLogMemberId(x); return <tr key={x.id} className="clickable-row" tabIndex="0" onClick={() => openLog(x)} onKeyDown={e => e.key === 'Enter' && openLog(x)}><td>{dateText(x.eventTime)}</td><td>{x.visitorName || (x.visitorId ? `#${x.visitorId}` : 'Unidentified')}</td><td>{memberId != null && memberId !== '' ? `#${memberId}` : '—'}</td><td>{x.faceImageBase64 ? avatar(x.faceImageBase64, x.visitorName) : <span className="muted">—</span>}</td><td>{x.labName || `Lab #${x.labId}`}</td><td><Status value={x.status} /></td><td><button className="icon-button danger" title="Delete entry log" onClick={e => { e.stopPropagation(); deleteLog(x) }}><Icon name="trash" size={16} /></button></td></tr> })}
       </Table><Pager page={page} total={load.data.totalPages} onPage={setPage} /></> : <Empty>No logs match this selection.</Empty>}
     </Panel>
     <RecordDetails title={`Entry log #${record?.id ?? ''}`} record={record} onClose={() => setRecord(null)} fields={record ? [['Log ID', `#${record.id}`], ['Event time', dateText(record.eventTime)], ['Decision', enumName(record.status, ['Rejected', 'Accepted'])], ['Visitor', record.visitorName || 'Unidentified'], ['Visitor ID', record.visitorId ? `#${record.visitorId}` : '—'], ['Member ID', resolveLogMemberId(record) != null && resolveLogMemberId(record) !== '' ? `#${resolveLogMemberId(record)}` : '—'], ['Lab', record.labName || `Lab #${record.labId}`]] : []} images={record ? [['Face image', record.faceImageBase64]] : []} />
@@ -561,7 +561,7 @@ function EntryLogModal({ labs, visitors, request, onClose, onSaved, onError }) {
   }
   return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}><section className="modal"><div className="modal-heading"><h2>Add entry log</h2><button className="icon-button" onClick={onClose}><Icon name="close" size={16} /></button></div><form className="form-stack" onSubmit={submit}><label>Lab<select name="labId" required>{labs.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label><label>Visitor (optional)<select name="visitorId"><option value="">Unidentified visitor</option>{visitors.map(v => <option key={v.id} value={v.id}>{v.fullName} · #{v.memberId}</option>)}</select></label><label>Event time<input name="eventTime" type="datetime-local" required defaultValue={localDateTimeValue()} /></label><label>Decision<select name="status"><option value="1">Accepted</option><option value="0">Rejected</option></select></label><div className="modal-actions"><button type="button" className="button button-light" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy || labs.length === 0}>{busy ? 'Saving…' : 'Create log'}</button></div></form></section></div>
 }
-function localDateTimeValue() { const now = new Date(); return `${localDateKey(now)}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}` }
+function localDateTimeValue(offsetDays = 0) { const now = new Date(); now.setDate(now.getDate() + offsetDays); return `${localDateKey(now)}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}` }
 
 function ExportExcelModal({ labs, apiBase, onClose, onError, notify }) {
   const [busy, setBusy] = useState(false)
@@ -906,18 +906,18 @@ function Visitors({ request, refresh, notify, askConfirm }) {
   return <><PageTitle eyebrow="DIRECTORY" title="Visitors" description="Browse people with monitoring access and review their profile details." />
     <Panel title="All visitors" subtitle={load.data ? `${load.data.totalCount} matching visitors` : 'Registered visitor access'}>
       <FilterBar fields={[{ name: 'MemberId', label: 'Member ID', type: 'number', min: 1 }, { name: 'FullName', label: 'Full name', placeholder: 'Search by name' }, { name: 'Email', label: 'Email', placeholder: 'Search by email' }, { name: 'AcademicYear', label: 'Academic year', options: [['1', 'Year 1'], ['2', 'Year 2'], ['3', 'Year 3'], ['4', 'Year 4']] }, { name: 'Active', label: 'Status', anyLabel: 'Any status', options: [['true', 'Active'], ['false', 'Inactive']] }]} values={draft} onChange={(key, value) => setDraft(s => ({ ...s, [key]: value }))} onSubmit={e => { e.preventDefault(); setPage(1); setFilters({ ...draft, MemberId: draft.MemberId.trim() }) }} onClear={() => { const cleared = { MemberId: '', FullName: '', Email: '', AcademicYear: '', Active: '' }; setDraft(cleared); setFilters(cleared); setPage(1) }} />
-      {load.error ? <ErrorBox message={load.error} retry={load.refresh} /> : load.loading ? <div className="loading">Loading visitors…</div> : load.data?.items?.length ? <><Table headers={['Visitor', 'Email', 'Academic year', 'Member ID', 'Actions']}>
-        {load.data.items.map(m => <tr key={m.id} className="clickable-row" tabIndex="0" onClick={() => openVisitor(m)} onKeyDown={e => e.key === 'Enter' && openVisitor(m)}><td><div className="person-cell">{avatar(m.faceImageBase64, m.fullName)}<strong>{m.fullName}</strong></div></td><td>{m.email}</td><td>Year {m.academicYear}</td><td className="muted">{m.memberId != null ? `#${m.memberId}` : '—'}</td><td>{m.active ? <div className="row-actions"><button className="button button-light small" onClick={e => { e.stopPropagation(); setLabAssignmentVisitor(m) }}><Icon name="building" size={14} /> Add lab</button><button className="button button-light small deactivate-action" onClick={e => { e.stopPropagation(); remove(m) }}><Icon name="user-round-x" size={14} /> Deactivate</button></div> : <div className="row-actions"><button className="button button-light" onClick={e => { e.stopPropagation(); restore(m) }}>Restore</button><button className="button button-danger small" onClick={e => { e.stopPropagation(); permanentDelete(m) }}>Delete permanently</button></div>}</td></tr>)}
+      {load.error ? <ErrorBox message={load.error} retry={load.refresh} /> : load.loading ? <div className="loading">Loading visitors…</div> : load.data?.items?.length ? <><Table headers={['Visitor', 'Email', 'Academic year', 'Member ID', 'Expires', 'Actions']}>
+        {load.data.items.map(m => <tr key={m.id} className="clickable-row" tabIndex="0" onClick={() => openVisitor(m)} onKeyDown={e => e.key === 'Enter' && openVisitor(m)}><td><div className="person-cell">{avatar(m.faceImageBase64, m.fullName)}<strong>{m.fullName}</strong></div></td><td>{m.email}</td><td>Year {m.academicYear}</td><td className="muted">{m.memberId != null ? `#${m.memberId}` : '—'}</td><td>{dateText(m.membershipEndDate)}</td><td>{m.active ? <div className="row-actions"><button className="button button-light small" onClick={e => { e.stopPropagation(); setLabAssignmentVisitor(m) }}><Icon name="building" size={14} /> Add lab</button><button className="button button-light small deactivate-action" onClick={e => { e.stopPropagation(); remove(m) }}><Icon name="user-round-x" size={14} /> Deactivate</button></div> : <div className="row-actions"><button className="button button-light" onClick={e => { e.stopPropagation(); restore(m) }}>Restore</button><button className="button button-danger small" onClick={e => { e.stopPropagation(); permanentDelete(m) }}>Delete permanently</button></div>}</td></tr>)}
       </Table><Pager page={page} total={load.data.totalPages} onPage={setPage} /></> : <Empty>No visitors found.</Empty>}
     </Panel>
-    <RecordDetails title={record?.fullName || 'Visitor'} record={record} onClose={() => setRecord(null)} fields={record ? [['Visitor ID', `#${record.id}`], ['Member ID', record.memberId != null ? `#${record.memberId}` : '—'], ['Full name', record.fullName], ['Email', record.email], ['Academic year', `Year ${record.academicYear}`], ['Access status', record.active ? 'Active' : 'Inactive']] : []} images={record ? [['Face image', record.faceImageBase64], ['ID image', record.idImageBase64]] : []} />
+    <RecordDetails title={record?.fullName || 'Visitor'} record={record} onClose={() => setRecord(null)} fields={record ? [['Visitor ID', `#${record.id}`], ['Member ID', record.memberId != null ? `#${record.memberId}` : '—'], ['Full name', record.fullName], ['Email', record.email], ['Academic year', `Year ${record.academicYear}`], ['Access status', record.active ? 'Active' : 'Inactive'], ['Membership start', dateText(record.membershipStartDate)], ['Membership end', dateText(record.membershipEndDate)]] : []} images={record ? [['Face image', record.faceImageBase64], ['ID image', record.idImageBase64]] : []} />
     {labAssignmentVisitor && <VisitorLabModal visitor={labAssignmentVisitor} request={request} onClose={() => setLabAssignmentVisitor(null)} onAdded={labId => { setLabAssignmentVisitor(null); notify(`Lab #${labId} added for ${labAssignmentVisitor.fullName}.`) }} onError={error => notify(error.message, true)} />}
   </>
 }
 
 function VisitorLabModal({ visitor, request, onClose, onAdded, onError }) {
   const [busy, setBusy] = useState(false)
-  const labs = useLoad(() => request('/lab/Active?pageNumber=1&pageSize=1000'), [request])
+  const labs = useLoad(() => request('/lab/Active?pageNumber=1&pageSize=100'), [request])
   async function submit(event) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -965,7 +965,7 @@ function AccountModal({ item, onClose, request, onSaved, onError }) {
   const [busy, setBusy] = useState(false)
   const [role, setRole] = useState(Number(item?.role ?? 2))
   const [selectedLabIds, setSelectedLabIds] = useState([])
-  const labs = useLoad(() => request('/lab/Active?pageNumber=1&pageSize=1000'), [request])
+  const labs = useLoad(() => request('/lab/Active?pageNumber=1&pageSize=100'), [request])
   const isEditingAdmin = Boolean(item && Number(item.role) === 1)
   const isCreatingAdmin = !item && role === 1
   const activeLabIds = useMemo(() => (labs.data?.items ?? []).map(lab => lab.id), [labs.data])
@@ -992,7 +992,7 @@ function Requests({ request, refresh, notify, askConfirm }) {
   const [record, setRecord] = useState(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [approval, setApproval] = useState(null)
-  const labs = useLoad(() => request('/lab/Active?pageNumber=1&pageSize=1000'), [request, refresh])
+  const labs = useLoad(() => request('/lab/Active?pageNumber=1&pageSize=100'), [request, refresh])
   const params = new URLSearchParams({ PageNumber: String(page), PageSize: '10' })
   Object.entries(filters).forEach(([key, value]) => { if (value !== '') params.set(key, value) })
   const query = params.toString()
@@ -1021,16 +1021,34 @@ function Requests({ request, refresh, notify, askConfirm }) {
 }
 function ApproveRequestModal({ item, labs, loading, error, retry, request, onClose, onSaved, onError }) {
   const [selected, setSelected] = useState([])
+  const [startDate, setStartDate] = useState(() => localDateTimeValue())
+  const [endDate, setEndDate] = useState(() => localDateTimeValue(30))
   const [busy, setBusy] = useState(false)
   async function submit(e) {
     e.preventDefault()
     if (!selected.length) { onError(new Error('Select at least one active lab.')); return }
+    const start = new Date(startDate)
+    const end = new Date(endDate)
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) { onError(new Error('Enter valid start and end dates.')); return }
+    if (end <= start) { onError(new Error('End date must be after start date.')); return }
     setBusy(true)
-    try { await request(`/registrationRequest/approve/${item.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(selected) }); onSaved() }
+    try {
+      await request('/registrationRequest/approve', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: item.id,
+          labIds: selected,
+          startDate: start.toISOString(),
+          endDate: end.toISOString(),
+        }),
+      })
+      onSaved()
+    }
     catch (error) { onError(error) }
     finally { setBusy(false) }
   }
-  return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}><section className="modal"><div className="modal-heading"><div><span className="eyebrow">ASSIGN ACCESS</span><h2>Approve {item.fullName}</h2></div><button className="icon-button" onClick={onClose}><Icon name="close" size={16} /></button></div><p className="modal-copy">Choose the active labs this visitor can enter. At least one lab is required.</p>{loading ? <div className="loading">Loading active labs…</div> : error ? <ErrorBox message={error} retry={retry} /> : labs.length ? <form className="form-stack" onSubmit={submit}><div className="check-list">{labs.map(lab => <label className="check-row" key={lab.id}><input type="checkbox" checked={selected.includes(lab.id)} onChange={e => setSelected(current => e.target.checked ? [...current, lab.id] : current.filter(id => id !== lab.id))} /><span><strong>{lab.name}</strong><small>{lab.capacity} seats · Lab #{lab.id}</small></span></label>)}</div><div className="modal-actions"><button type="button" className="button button-light" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy || selected.length === 0}>{busy ? 'Approving…' : `Approve and assign ${selected.length} lab${selected.length === 1 ? '' : 's'}`}</button></div></form> : <><Empty>No active labs available. Activate a lab before approving this request.</Empty><div className="modal-actions"><button className="button button-light" onClick={onClose}>Close</button></div></>}</section></div>
+  return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}><section className="modal"><div className="modal-heading"><div><span className="eyebrow">ASSIGN ACCESS</span><h2>Approve {item.fullName}</h2></div><button className="icon-button" onClick={onClose}><Icon name="close" size={16} /></button></div><p className="modal-copy">Choose the active labs and membership period for this visitor. At least one lab is required.</p>{loading ? <div className="loading">Loading active labs…</div> : error ? <ErrorBox message={error} retry={retry} /> : labs.length ? <form className="form-stack" onSubmit={submit}><label>Membership start<input type="datetime-local" required value={startDate} onChange={e => setStartDate(e.target.value)} /></label><label>Membership end<input type="datetime-local" required value={endDate} onChange={e => setEndDate(e.target.value)} /></label><div className="check-list">{labs.map(lab => <label className="check-row" key={lab.id}><input type="checkbox" checked={selected.includes(lab.id)} onChange={e => setSelected(current => e.target.checked ? [...current, lab.id] : current.filter(id => id !== lab.id))} /><span><strong>{lab.name}</strong><small>{lab.capacity} seats · Lab #{lab.id}</small></span></label>)}</div><div className="modal-actions"><button type="button" className="button button-light" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy || selected.length === 0}>{busy ? 'Approving…' : `Approve and assign ${selected.length} lab${selected.length === 1 ? '' : 's'}`}</button></div></form> : <><Empty>No active labs available. Activate a lab before approving this request.</Empty><div className="modal-actions"><button className="button button-light" onClick={onClose}>Close</button></div></>}</section></div>
 }
 function RegistrationModal({ request, onClose, onSaved, onError }) {
   const [busy, setBusy] = useState(false)
@@ -1044,7 +1062,7 @@ function Warnings({ request, refresh, notify, askConfirm }) {
   const [createOpen, setCreateOpen] = useState(false)
   const [advanced, setAdvanced] = useState({ LabId: '', LabName: '', Warning: '' })
   const [record, setRecord] = useState(null)
-  const labs = useLoad(() => request('/lab/Active?pageNumber=1&pageSize=1000'), [request, refresh])
+  const labs = useLoad(() => request('/lab/Active?pageNumber=1&pageSize=100'), [request, refresh])
   const load = useLoad(() => {
     if (filterType === 'alert' && filterValue !== '') return request(`/warning/alert/${filterValue}?pageNumber=${page}&pageSize=10`)
     if (filterType === 'lab' && filterValue !== '') return request(`/warning/lab/${filterValue}?pageNumber=${page}&pageSize=10`)
@@ -1058,14 +1076,14 @@ function Warnings({ request, refresh, notify, askConfirm }) {
     }
     return request(`/warning?pageNumber=${page}&pageSize=10`)
   }, [request, refresh, page, filterType, filterValue, advanced])
-  const deleteWarning = warning => askConfirm({ title: 'Delete this warning?', message: `Warning #${warning.id} for ${warning.lab?.name || `lab #${warning.labId}`} will be permanently removed.`, confirmText: 'Delete warning', danger: true }, async () => {
+  const deleteWarning = warning => askConfirm({ title: 'Delete this warning?', message: `Warning #${warning.id} for ${warning.labName || `lab #${warning.labId}`} will be permanently removed.`, confirmText: 'Delete warning', danger: true }, async () => {
     try { await request(`/warning/${warning.id}`, { method: 'DELETE' }); notify('Warning deleted.'); load.refresh() }
     catch (e) { notify(e.message, true) }
   })
   const openWarning = async warning => {
     setRecord(warning)
   }
-  const detailLab = record ? record.lab?.name || labs.data?.items?.find(l => l.id === record.labId)?.name || `Lab #${record.labId}` : ''
+  const detailLab = record ? record.labName || labs.data?.items?.find(l => l.id === record.labId)?.name || `Lab #${record.labId}` : ''
   return <>
     <PageTitle eyebrow="MONITORING" title="Warnings" description="Review alerts raised across your labs." action={<button className="button button-primary" onClick={() => setCreateOpen(true)}><Icon name="plus" size={15} /> Add warning</button>} />
     <Panel title="Warnings" subtitle={load.data ? `${load.data.totalCount} records` : 'Lab alerts and conditions'} action={<select className="select-control" value={filterType} onChange={e => { setFilterType(e.target.value); setFilterValue(''); setPage(1) }}><option value="all">All warnings</option><option value="alert">Filter by alert</option><option value="lab">Filter by lab ID</option><option value="labName">Filter by lab name</option><option value="advanced">Advanced search</option></select>}>
@@ -1074,7 +1092,7 @@ function Warnings({ request, refresh, notify, askConfirm }) {
       {filterType === 'labName' && <div className="warning-filter-value"><label>Lab name<input className="select-control" placeholder="Enter exact lab name" value={filterValue} onChange={e => { setFilterValue(e.target.value); setPage(1) }} /></label></div>}
       {filterType === 'advanced' && <div className="panel-controls"><input className="select-control" placeholder="Lab ID" type="number" value={advanced.LabId} onChange={e => setAdvanced(s => ({ ...s, LabId: e.target.value }))} /><input className="select-control" placeholder="Lab name" value={advanced.LabName} onChange={e => setAdvanced(s => ({ ...s, LabName: e.target.value }))} /><select className="select-control" value={advanced.Warning} onChange={e => setAdvanced(s => ({ ...s, Warning: e.target.value }))}><option value="">Any alert</option><option value="0">Food or drink detected</option><option value="1">Crowded</option></select></div>}
       {load.error ? <ErrorBox message={load.error} retry={load.refresh} /> : load.loading ? <div className="loading">Loading warnings…</div> : load.data?.items?.length ? <><Table headers={['Alert', 'Lab', 'Lab ID', 'Actions']}>
-        {load.data.items.map(w => <tr key={w.id} className="clickable-row" tabIndex="0" onClick={() => openWarning(w)} onKeyDown={e => e.key === 'Enter' && openWarning(w)}><td><span className="warning-name"><Icon name="triangle-alert" size={16} />{alertName(w.warning)}</span></td><td>{w.lab?.name || `Lab #${w.labId}`}</td><td className="muted">#{w.labId}</td><td><button className="icon-button danger" title="Delete warning" onClick={e => { e.stopPropagation(); deleteWarning(w) }}><Icon name="trash" size={16} /></button></td></tr>)}
+        {load.data.items.map(w => <tr key={w.id} className="clickable-row" tabIndex="0" onClick={() => openWarning(w)} onKeyDown={e => e.key === 'Enter' && openWarning(w)}><td><span className="warning-name"><Icon name="triangle-alert" size={16} />{alertName(w.warning)}</span></td><td>{w.labName || `Lab #${w.labId}`}</td><td className="muted">#{w.labId}</td><td><button className="icon-button danger" title="Delete warning" onClick={e => { e.stopPropagation(); deleteWarning(w) }}><Icon name="trash" size={16} /></button></td></tr>)}
       </Table><Pager page={page} total={load.data.totalPages} onPage={setPage} /></> : <Empty>No warnings found.</Empty>}
     </Panel>
     <RecordDetails title={`Warning #${record?.id ?? ''}`} record={record} onClose={() => setRecord(null)} fields={record ? [['Warning ID', `#${record.id}`], ['Alert', alertName(record.warning)], ['Lab', detailLab]] : []} />

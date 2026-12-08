@@ -28,7 +28,6 @@ namespace Application.Interfaces.Repositories
 
         Task<bool> AnyAsync(Expression<Func<T, bool>> predicate);
 
-        Task<int> SaveChangesAsync();
 
 
         Task<int> CountAsync(

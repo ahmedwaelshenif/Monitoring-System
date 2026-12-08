@@ -33,6 +33,12 @@ namespace Domain.Entities
         [Required]
         public byte[] EmbeddingData { get; set; }
 
+        [Required]
+        public DateTime MembershipStartDate { get; set; }
+
+        [Required]
+        public DateTime MembershipEndDate { get; set; }
+
         public ICollection<Lab> Labs { get; set; } = new List<Lab>();
 
     }

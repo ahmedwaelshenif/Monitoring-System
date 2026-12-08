@@ -1,3 +1,4 @@
+using Application.Common;
 using Application.Common.Exceptions;
 using Application.DTOs.RequestDtos;
 using Application.DTOs.ResponseDtos;
@@ -112,12 +113,12 @@ namespace Application.Services
         }
 
 
-        public async Task AcceptAsync(int id, List<int> LabIds)
+        public async Task AcceptAsync(ApproveRegistrationRequestDto dto)
         {
-            Registration_Request? request = await _unitOfWork.Repository<Registration_Request>().GetByIdAsync(id);
+            Registration_Request? request = await _unitOfWork.Repository<Registration_Request>().GetByIdAsync(dto.Id);
 
             if (request == null)
-                throw new KeyNotFoundException($"Registration request with id {id} is not found.");
+                throw new KeyNotFoundException($"Registration request with id {dto.Id} is not found.");
 
             if (request.status != RequestStatus.Pending)
                 throw new ConflictException("This registration request has already been processed.");
@@ -128,7 +129,19 @@ namespace Application.Services
             if (exists)
                 throw new ConflictException($"This member is already register");
 
-            Visitor visitor = await RequestToVisitor(request, LabIds);
+            var startDate = dto.StartDate.NormalizeToUtc();
+            var endDate = dto.EndDate.NormalizeToUtc();
+
+            if (endDate <= startDate)
+            {
+                throw new BusinessRuleException("End date can not be less than start date ");
+            }
+            if (endDate < DateTime.UtcNow)
+            {
+                throw new BusinessRuleException("End date can not be in the past ");
+            }
+
+            Visitor visitor = await RequestToVisitor(request, dto);
             request.status = RequestStatus.Accepted;
             await _unitOfWork.Repository<Visitor>().AddAsync(visitor);
             await _unitOfWork.SaveChangesAsync();
@@ -219,7 +232,7 @@ namespace Application.Services
                 GetAllRequestsSelector());
 
             foreach (var item in result.Items)
-                item.FaceImageBase64 = await ReadImageAsBase64Async(item.FaceImagePath);
+                item.FaceImageBase64 = await _imageStorage.ReadAsBase64Async(item.FaceImagePath);
 
             return new PagedResponseDto<RegistrationResponseDto>
             {
@@ -239,8 +252,8 @@ namespace Application.Services
                 throw new KeyNotFoundException($"Registration request with id {id} is not found.");
 
             }
-            ret.FaceImageBase64 = await ReadImageAsBase64Async(ret.FaceImagePath);
-            ret.IdImageBase64 = await ReadImageAsBase64Async(ret.IdImagePath);
+            ret.FaceImageBase64 = await _imageStorage.ReadAsBase64Async(ret.FaceImagePath);
+            ret.IdImageBase64 = await _imageStorage.ReadAsBase64Async(ret.IdImagePath);
             return ret;
         }
 
@@ -253,7 +266,7 @@ namespace Application.Services
                 .ListAsync(specification,GetAllRequestsSelector());
 
             foreach (var item in requests)
-                item.FaceImageBase64 = await ReadImageAsBase64Async(item.FaceImagePath);
+                item.FaceImageBase64 = await _imageStorage.ReadAsBase64Async(item.FaceImagePath);
 
             var totalCount = await _unitOfWork.Repository<Registration_Request>()
                 .CountAsync(specification);
@@ -270,13 +283,6 @@ namespace Application.Services
         // Helper Methods
 
 
-        private async Task<string> ReadImageAsBase64Async(string relativePath)
-        {
-            await using var imageStream = await _imageStorage.OpenReadAsync(relativePath);
-            using var memoryStream = new MemoryStream();
-            await imageStream.CopyToAsync(memoryStream);
-            return Convert.ToBase64String(memoryStream.ToArray());
-        }
         private static Expression<Func<Registration_Request, RegistrationResponseDto>> GetAllRequestsSelector()
         {
             return a => new RegistrationResponseDto
@@ -350,7 +356,7 @@ namespace Application.Services
             ret.IdImagePath = idpath;
             ret.FullName = dto.FullName;
             ret.MemberId = dto.MemberId;
-            ret.SubmittedAt = DateTime.Now;
+            ret.SubmittedAt = DateTime.UtcNow;
 
             return ret;
         }
@@ -372,15 +378,15 @@ namespace Application.Services
             if (!usedByVisitor && !usedByRequest)
                 await _imageStorage.DeleteAsync(path);
         }
-        private async Task<Visitor> RequestToVisitor(Registration_Request req,List<int> labIds)
+        private async Task<Visitor> RequestToVisitor(Registration_Request req,ApproveRegistrationRequestDto dto)
         {
             ArgumentNullException.ThrowIfNull(req);
 
-            if (labIds == null || !labIds.Any())
+            if (dto.LabIds == null || !dto.LabIds.Any())
                 throw new BusinessRuleException(
                     "At least one lab must be assigned.");
 
-            var distinctLabIds = labIds.Distinct().ToList();
+            var distinctLabIds = dto.LabIds.Distinct().ToList();
 
             var labs = await _unitOfWork.Repository<Lab>()
                 .GetAllTrackedAsync(l => distinctLabIds.Contains(l.Id) && l.Active);
@@ -397,7 +403,9 @@ namespace Application.Services
                 FullName = req.FullName,
                 AcademicYear = req.AcademicYear,
                 Email = req.Email,
-                Labs = labs.ToList()
+                Labs = labs.ToList(),
+                MembershipStartDate = dto.StartDate.NormalizeToUtc(),
+                MembershipEndDate = dto.EndDate.NormalizeToUtc()
             };
             await using var imageStream =
                 await _imageStorage.OpenReadAsync(req.FaceImagePath);

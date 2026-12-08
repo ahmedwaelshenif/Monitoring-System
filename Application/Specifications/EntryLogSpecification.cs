@@ -1,4 +1,5 @@
-﻿using Application.DTOs.RequestDtos;
+﻿using Application.Common;
+using Application.DTOs.RequestDtos;
 using Domain.Entities;
 using Domain.Specifications;
 using System.Linq.Expressions;
@@ -9,6 +10,9 @@ namespace Application.Specifications
     {
         public EntryLogSpecification(EntryLogFilterDto filter, params Expression<Func<EntryLog, object>>[] includes)
         {
+            var startDate = filter.StartDate.NormalizeToUtc();
+            var endDate = filter.EndDate.NormalizeToUtc();
+
             AddCriteria(e =>
                 (!filter.Id.HasValue || e.Id == filter.Id.Value) &&
 
@@ -22,11 +26,11 @@ namespace Application.Specifications
                 (!filter.MemberId.HasValue ||
                     e.Visitor.MemberId == filter.MemberId.Value) &&
 
-                (!filter.StartDate.HasValue ||
-                    e.EventTime >= filter.StartDate.Value) &&
+                (!startDate.HasValue ||
+                    e.EventTime >= startDate.Value) &&
 
-                (!filter.EndDate.HasValue ||
-                    e.EventTime <= filter.EndDate.Value) &&
+                (!endDate.HasValue ||
+                    e.EventTime <= endDate.Value) &&
 
                 (string.IsNullOrEmpty(filter.FullName) ||
                     e.Visitor.FullName.Contains(filter.FullName)) &&

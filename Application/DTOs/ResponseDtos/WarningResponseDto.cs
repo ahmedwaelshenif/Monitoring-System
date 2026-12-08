@@ -13,7 +13,7 @@ namespace Application.DTOs.ResponseDtos
 
         public int? LabId { get; set; }
 
-        public Lab? Lab { get; set; }
+        public string? LabName { get; set; }
 
         [Required]
         public Alert warning { get; set; }

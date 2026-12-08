@@ -89,14 +89,8 @@ namespace MonitoringSystemApp.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> SoftDelete(int id)
         {
-            try
-            {
-                await _labService.SoftDeleteAsync(id);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
+
+            await _labService.SoftDeleteAsync(id);
             return NoContent();
         }
 

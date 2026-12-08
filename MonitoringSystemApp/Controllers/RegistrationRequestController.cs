@@ -68,11 +68,11 @@ namespace MonitoringSystemApp.Controllers
             return NoContent();
         }
 
-        [HttpPatch("approve/{id}")]
-        public async Task<IActionResult> ApproveRegistrationRequest(int id, [FromBody] List<int>LabIds)
+        [HttpPatch("approve")]
+        public async Task<IActionResult> ApproveRegistrationRequest([FromBody] ApproveRegistrationRequestDto dto)
         {
             
-            await _RegistrationRequestService.AcceptAsync(id, LabIds);
+            await _RegistrationRequestService.AcceptAsync(dto);
             
             return NoContent();
         }

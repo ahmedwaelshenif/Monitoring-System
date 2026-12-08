@@ -17,7 +17,7 @@ namespace Application.Interfaces.Services
       
         Task DeleteAsync(int id);
 
-        Task AcceptAsync(int id, List<int> LabIds);
+        Task AcceptAsync(ApproveRegistrationRequestDto dto);
         Task RejectAsync(int id,string ?reason);
 
         Task<PagedResponseDto<RegistrationResponseDto>> SearchAsync(RegistrationRequestFilterDto request);
