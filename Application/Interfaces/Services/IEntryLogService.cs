@@ -13,7 +13,7 @@ namespace Application.Interfaces.Services
         Task<PagedResponseDto<EntryLogResponseDto>> GetAllAsync(int pageNumber, int pageSize);
         Task CreateAsync(EntryLogRequestDto request);
         Task<PagedResponseDto<EntryLogResponseDto>> SearchAsync(EntryLogFilterDto request);
-        Task<int> CountStatus(bool status,DateOnly date);
+        Task<int> CountStatus(bool status, DateOnly date, int timezoneOffsetMinutes = 0);
 
         Task<PagedResponseDto<EntryLogResponseDto>> GetByLabAsync(int LabId, int pageNumber, int pageSize);
         Task<PagedResponseDto<EntryLogResponseDto>> GetByDateRangeAsync(DateTime fromDate,DateTime toDate,int pageNumber,int pageSize, EntryStatus? status = null);

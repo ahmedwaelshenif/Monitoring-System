@@ -62,15 +62,15 @@ namespace MonitoringSystemApp.Controllers
 
 
         [HttpGet("count/accepted")]
-        public async Task<IActionResult> GetAcceptedCount(DateOnly date)
+        public async Task<IActionResult> GetAcceptedCount(DateOnly date, [FromQuery] int timezoneOffsetMinutes = 0)
         {
-            return Ok(await _entryLogService.CountStatus(true,date));
+            return Ok(await _entryLogService.CountStatus(true, date, timezoneOffsetMinutes));
         }
 
         [HttpGet("count/rejected")]
-        public async Task<IActionResult> GetRejectedCount(DateOnly date)
+        public async Task<IActionResult> GetRejectedCount(DateOnly date, [FromQuery] int timezoneOffsetMinutes = 0)
         {
-            return Ok(await _entryLogService.CountStatus(false,date));
+            return Ok(await _entryLogService.CountStatus(false, date, timezoneOffsetMinutes));
         }
 
         [HttpGet("ByLab")]

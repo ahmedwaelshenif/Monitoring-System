@@ -50,7 +50,8 @@ function Icon({ name, size = 18, strokeWidth = 1.8, className = '' }) {
   return <svg className={`ui-icon ${className}`} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" {...base}>{shapes[name] || shapes.activity}</svg>
 }
 const localDateKey = (value) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
-const nextDateStart = (dateKey) => { const value = new Date(`${dateKey}T12:00:00`); value.setDate(value.getDate() + 1); return `${localDateKey(value)}T00:00:00` }
+const localDateStartIso = (dateKey) => { const [y, m, d] = dateKey.split('-').map(Number); return new Date(y, m - 1, d, 0, 0, 0).toISOString() }
+const localNextDateStartIso = (dateKey) => { const [y, m, d] = dateKey.split('-').map(Number); return new Date(y, m - 1, d + 1, 0, 0, 0).toISOString() }
 const dateText = (value) => value ? new Date(value).toLocaleString() : '—'
 const enumName = (value, choices) => choices[value] ?? String(value ?? '—')
 const alertName = value => enumName(value, ['Food or drink detected', 'Crowded'])
@@ -267,8 +268,9 @@ function Overview({ request, refresh, setPage, setLogsPreset, setSelectedLab }) 
     setDaily({ data: null, loading: true, error: '' })
     Promise.all(dateRange.map(async date => {
       const day = localDateKey(date)
+      const tzOffset = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTimezoneOffset()
       const [accepted, rejected] = await Promise.all([
-        request(`/entryLog/count/accepted?date=${day}`), request(`/entryLog/count/rejected?date=${day}`),
+        request(`/entryLog/count/accepted?date=${day}&timezoneOffsetMinutes=${tzOffset}`), request(`/entryLog/count/rejected?date=${day}&timezoneOffsetMinutes=${tzOffset}`),
       ])
       return { day, accepted: Number(accepted), rejected: Number(rejected) }
     })).then(data => active && setDaily({ data, loading: false, error: '' })).catch(e => active && setDaily({ data: null, loading: false, error: e.message }))
@@ -496,14 +498,14 @@ function Logs({ request, apiBase, refresh, selectedLab, setSelectedLab, preset, 
     const hasVisitorFilter = Boolean(appliedVisitorFilters.memberId || appliedVisitorFilters.fullName.trim() || appliedVisitorFilters.email.trim() || appliedVisitorFilters.academicYear)
     if (range.from && range.to && range.to < range.from) throw new Error('The end date must be on or after the start date.')
     if (range.from && range.to && !selectedLab && range.status === '' && !hasVisitorFilter) {
-      return request(`/entryLog/date-range?fromDate=${encodeURIComponent(`${range.from}T00:00:00`)}&toDate=${encodeURIComponent(nextDateStart(range.to))}&pageNumber=${page}&pageSize=10`)
+      return request(`/entryLog/date-range?fromDate=${encodeURIComponent(localDateStartIso(range.from))}&toDate=${encodeURIComponent(localNextDateStartIso(range.to))}&pageNumber=${page}&pageSize=10`)
     }
     if (selectedLab && !hasDateFilter && range.status === '' && preset === 'all' && !hasVisitorFilter) return request(`/entryLog/ByLab?LabId=${selectedLab}&PageNumber=${page}&PageSize=10`)
     if (selectedLab || hasDateFilter || range.status !== '' || hasVisitorFilter) {
       const query = new URLSearchParams({ pageNumber: String(page), pageSize: '10' })
       if (selectedLab) query.set('LabId', selectedLab)
-      if (range.from) query.set('StartDate', `${range.from}T00:00:00`)
-      if (range.to) query.set('EndDate', nextDateStart(range.to))
+      if (range.from) query.set('StartDate', localDateStartIso(range.from))
+      if (range.to) query.set('EndDate', localNextDateStartIso(range.to))
       if (range.status !== '') query.set('Status', range.status)
       if (appliedVisitorFilters.memberId) query.set('MemberId', appliedVisitorFilters.memberId)
       if (appliedVisitorFilters.fullName.trim()) query.set('FullName', appliedVisitorFilters.fullName.trim())
@@ -513,9 +515,8 @@ function Logs({ request, apiBase, refresh, selectedLab, setSelectedLab, preset, 
     }
     if (preset === 'accepted' || preset === 'rejected') {
       const now = new Date()
-      const from = `${localDateKey(now)}T00:00:00`
-      const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
-      const to = `${localDateKey(tomorrow)}T00:00:00`
+      const from = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0).toISOString()
+      const to = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0).toISOString()
       const status = preset === 'accepted' ? 1 : 0
       return request(`/entryLog/date-range?fromDate=${encodeURIComponent(from)}&toDate=${encodeURIComponent(to)}&status=${status}&pageNumber=${page}&pageSize=10`)
     }

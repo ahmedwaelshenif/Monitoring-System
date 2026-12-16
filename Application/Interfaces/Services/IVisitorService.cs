@@ -14,6 +14,7 @@ namespace Application.Interfaces.Services
         Task<PagedResponseDto<VisitorResponseDto>> SearchAsync(VisitorFilterDto request);
         Task SetActiveStatusAsync(int id, bool state);
         Task PermanentDeleteAsync(int id);
+        Task<int> DeleteExpiredAsync(DateTime utcNow);
 
         Task AddLabAsync(int memberId, int LabId);
         Task RemoveLabAsync(int memberId, int LabId);

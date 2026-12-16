@@ -1,6 +1,6 @@
 using System;
 
-namespace Application.Common
+namespace Application.Common.Time
 {
     public static class DateTimeExtensions
     {

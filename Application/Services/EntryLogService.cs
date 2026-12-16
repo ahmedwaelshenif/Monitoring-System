@@ -1,5 +1,5 @@
-using Application.Common;
 using Application.Common.Exceptions;
+using Application.Common.Time;
 using Application.DTOs.RequestDtos;
 using Application.DTOs.ResponseDtos;
 using Application.Interfaces.Repositories;
@@ -51,9 +51,9 @@ namespace Application.Services
 
         }
 
-        public async Task<int> CountStatus(bool status, DateOnly date)
+        public async Task<int> CountStatus(bool status, DateOnly date, int timezoneOffsetMinutes = 0)
         {
-            var startOfDay = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            var startOfDay = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddMinutes(timezoneOffsetMinutes);
             var endOfDay = startOfDay.AddDays(1);
 
             var targetStatus = status

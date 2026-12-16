@@ -71,13 +71,32 @@ namespace Application.Services
             var visitor = await _unitOfWork.Repository<Visitor>().GetByIdAsync(id);
             if (visitor == null)
                 throw new KeyNotFoundException("Member not found");
-            string FacePath = visitor.FaceImagePath;
-            string IdPath = visitor.IdImagePath;
-            _unitOfWork.Repository<Visitor>().Delete(visitor); 
-            await _unitOfWork.SaveChangesAsync();
-            await DeleteImageIfUnusedAsync(FacePath);
-            await DeleteImageIfUnusedAsync(IdPath);
 
+            var candidatePaths = new[] { visitor.FaceImagePath, visitor.IdImagePath };
+            _unitOfWork.Repository<Visitor>().Delete(visitor);
+            await _unitOfWork.SaveChangesAsync();
+            await DeleteUnusedImagesAsync(candidatePaths);
+        }
+
+        public async Task<int> DeleteExpiredAsync(DateTime utcNow)
+        {
+            var expiredVisitors = (await _unitOfWork.Repository<Visitor>()
+                .GetAllAsync(v => v.MembershipEndDate <= utcNow)).ToList();
+
+            if (expiredVisitors.Count == 0)
+                return 0;
+
+            var candidatePaths = expiredVisitors
+                .SelectMany(v => new[] { v.FaceImagePath, v.IdImagePath })
+                .Where(path => !string.IsNullOrWhiteSpace(path))
+                .Distinct()
+                .ToList();
+
+            _unitOfWork.Repository<Visitor>().DeleteRange(expiredVisitors);
+            await _unitOfWork.SaveChangesAsync();
+            await DeleteUnusedImagesAsync(candidatePaths);
+
+            return expiredVisitors.Count;
         }
 
         public async Task<PagedResponseDto<VisitorResponseDto>> SearchAsync(VisitorFilterDto request)
@@ -218,22 +237,38 @@ namespace Application.Services
         }
 
 
-        private async Task DeleteImageIfUnusedAsync(string path)
+        private async Task DeleteUnusedImagesAsync(IEnumerable<string> candidatePaths)
         {
-            var usedByVisitor =
-                await _unitOfWork.Repository<Visitor>()
-                    .AnyAsync(v =>
-                        v.FaceImagePath == path ||
-                        v.IdImagePath == path);
+            var paths = candidatePaths
+                .Where(path => !string.IsNullOrWhiteSpace(path))
+                .Distinct()
+                .ToList();
 
-            var usedByRequest =
-                await _unitOfWork.Repository<Registration_Request>()
-                    .AnyAsync(r =>
-                        r.FaceImagePath == path ||
-                        r.IdImagePath == path);
+            if (paths.Count == 0)
+                return;
 
-            if (!usedByVisitor && !usedByRequest)
+            var visitorsUsingPaths = await _unitOfWork.Repository<Visitor>()
+                .GetAllAsync(v => paths.Contains(v.FaceImagePath) || paths.Contains(v.IdImagePath));
+
+            var requestsUsingPaths = await _unitOfWork.Repository<Registration_Request>()
+                .GetAllAsync(r => paths.Contains(r.FaceImagePath) || paths.Contains(r.IdImagePath));
+
+            var stillUsed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var v in visitorsUsingPaths)
+            {
+                if (!string.IsNullOrWhiteSpace(v.FaceImagePath)) stillUsed.Add(v.FaceImagePath);
+                if (!string.IsNullOrWhiteSpace(v.IdImagePath)) stillUsed.Add(v.IdImagePath);
+            }
+            foreach (var r in requestsUsingPaths)
+            {
+                if (!string.IsNullOrWhiteSpace(r.FaceImagePath)) stillUsed.Add(r.FaceImagePath);
+                if (!string.IsNullOrWhiteSpace(r.IdImagePath)) stillUsed.Add(r.IdImagePath);
+            }
+
+            foreach (var path in paths.Where(p => !stillUsed.Contains(p)))
+            {
                 await _imageStorage.DeleteAsync(path);
+            }
         }
 
 

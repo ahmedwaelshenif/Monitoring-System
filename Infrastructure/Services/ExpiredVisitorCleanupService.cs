@@ -42,38 +42,17 @@ namespace Infrastructure.Services
 
         private async Task CleanupExpiredVisitorsAsync(CancellationToken stoppingToken)
         {
+            if (stoppingToken.IsCancellationRequested)
+                return;
+
             try
             {
                 using var scope = _scopeFactory.CreateScope();
-                var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
                 var visitorService = scope.ServiceProvider.GetRequiredService<IVisitorService>();
 
-                var now = DateTime.UtcNow;
-                var expiredVisitors = await unitOfWork.Repository<Visitor>()
-                    .GetAllAsync(v => v.MembershipEndDate <= now);
-
-                if (!expiredVisitors.Any())
-                    return;
-
-                _logger.LogInformation("Found {Count} expired visitor(s) to delete.", expiredVisitors.Count());
-
-                foreach (var visitor in expiredVisitors)
-                {
-                    if (stoppingToken.IsCancellationRequested)
-                        break;
-
-                    try
-                    {
-                        await visitorService.PermanentDeleteAsync(visitor.Id);
-                        _logger.LogInformation(
-                            "Deleted expired visitor {VisitorId} (MemberId: {MemberId}, ExpiredAt: {EndDate}).",
-                            visitor.Id, visitor.MemberId, visitor.MembershipEndDate);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Failed to delete expired visitor {VisitorId}.", visitor.Id);
-                    }
-                }
+                var deletedCount = await visitorService.DeleteExpiredAsync(DateTime.UtcNow);
+                if (deletedCount > 0)
+                    _logger.LogInformation("Deleted {Count} expired visitor(s).", deletedCount);
             }
             catch (Exception ex)
             {
