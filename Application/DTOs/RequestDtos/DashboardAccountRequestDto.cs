@@ -1,28 +1,27 @@
-﻿using Domain.Enums;
-using System;
-using System.Collections.Generic;
+using Domain.Enums;
 using System.ComponentModel.DataAnnotations;
-using System.Text;
 
 namespace Application.DTOs.RequestDtos
 {
     public class DashboardAccountRequestDto
     {
-
         [Required]
-        public string FullName { get; set; }
+        [MaxLength(150)]
+        public string FullName { get; set; } = string.Empty;
 
         [EmailAddress]
         [Required]
-        public string Email { get; set; }
+        [MaxLength(256)]
+        public string Email { get; set; } = string.Empty;
 
         [Required]
-        public string Password { get; set; }
+        [MinLength(12)]
+        [MaxLength(128)]
+        public string Password { get; set; } = string.Empty;
 
-        public Role Role { get; set; }
+        [EnumDataType(typeof(Role))]
+        public Role Role { get; set; } = Role.User;
 
         public List<int> LabIds { get; set; } = new List<int>();
-
-
     }
 }

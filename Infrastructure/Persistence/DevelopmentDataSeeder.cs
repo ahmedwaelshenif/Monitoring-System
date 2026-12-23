@@ -14,7 +14,8 @@ public static class DevelopmentDataSeeder
 
     public static async Task SeedAsync(
         AppDbContext db,
-        IPasswordHasher<DashboardAccount> passwordHasher,
+        UserManager<DashboardAccount> userManager,
+        RoleManager<IdentityRole<int>> roleManager,
         string demoPassword,
         IImageStorage imageStorage,
         CancellationToken cancellationToken = default)
@@ -102,30 +103,43 @@ public static class DevelopmentDataSeeder
 
         var savedVisitors = await db.Visitors.OrderBy(visitor => visitor.Id).ToListAsync(cancellationToken);
 
+        foreach (var roleName in RoleNames.All)
+        {
+            if (!await roleManager.RoleExistsAsync(roleName))
+                await roleManager.CreateAsync(new IdentityRole<int>(roleName));
+        }
+
         if (!await db.DashboardAccounts.AnyAsync(cancellationToken))
         {
             var admin = new DashboardAccount
             {
                 FullName = "Demo Administrator",
                 Email = "admin@example.test",
-                Role = Role.Admin,
+                UserName = "admin@example.test",
+                EmailConfirmed = true,
                 IsActive = true,
+                LockoutEnabled = true,
                 Labs = labs.ToList()
             };
-            admin.PasswordHash = passwordHasher.HashPassword(admin, demoPassword);
+            var adminResult = await userManager.CreateAsync(admin, demoPassword);
+            if (!adminResult.Succeeded)
+                throw new InvalidOperationException($"Failed to seed admin account: {string.Join(", ", adminResult.Errors.Select(e => e.Description))}");
+            await userManager.AddToRoleAsync(admin, RoleNames.Admin);
 
             var coordinator = new DashboardAccount
             {
                 FullName = "Lab Coordinator",
                 Email = "coordinator@example.test",
-                Role = Role.User,
+                UserName = "coordinator@example.test",
+                EmailConfirmed = true,
                 IsActive = true,
+                LockoutEnabled = true,
                 Labs = labs.Take(2).ToList()
             };
-            coordinator.PasswordHash = passwordHasher.HashPassword(coordinator, demoPassword);
-
-            db.DashboardAccounts.AddRange(admin, coordinator);
-            await db.SaveChangesAsync(cancellationToken);
+            var coordinatorResult = await userManager.CreateAsync(coordinator, demoPassword);
+            if (!coordinatorResult.Succeeded)
+                throw new InvalidOperationException($"Failed to seed coordinator account: {string.Join(", ", coordinatorResult.Errors.Select(e => e.Description))}");
+            await userManager.AddToRoleAsync(coordinator, RoleNames.User);
         }
 
         if (!await db.Registration_Requests.AnyAsync(cancellationToken))

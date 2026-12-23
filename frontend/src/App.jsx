@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 const API_KEY = 'monitoring-admin-api-base'
+const TOKEN_KEY = 'monitoring-admin-token'
 const navItems = [
   ['overview', 'Overview', 'layout-dashboard'], ['labs', 'Labs', 'building'], ['logs', 'Entry logs', 'door-open'],
   ['visitors', 'Visitors', 'user-round'], ['accounts', 'Accounts', 'users-round'], ['requests', 'Registration requests', 'clipboard-check'], ['warnings', 'Warnings', 'triangle-alert'],
@@ -58,14 +59,18 @@ const alertName = value => enumName(value, ['Food or drink detected', 'Crowded']
 const getMemberId = record => record?.memberId ?? record?.MemberId ?? record?.memberID ?? record?.MemberID ?? null
 const resolveEntryLogMemberId = log => getMemberId(log)
 
-async function api(base, path, options = {}) {
+async function api(base, path, options = {}, auth = {}) {
   const root = base.trim().replace(/\/$/, '')
   const localAddress = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(root)
   const useDevProxy = import.meta.env.DEV && (!root || localAddress)
   const requestRoot = useDevProxy ? '' : root
+  const headers = new Headers(options.headers || {})
+  if (auth.token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${auth.token}`)
+  }
   let response
   try {
-    response = await fetch(`${requestRoot}${path}`, options)
+    response = await fetch(`${requestRoot}${path}`, { ...options, headers })
   } catch (error) {
     const target = useDevProxy ? (import.meta.env.VITE_API_PROXY_TARGET || 'https://localhost:7062') : (root || window.location.origin)
     throw new Error(`Could not reach the API at ${target}. Start the backend with its HTTPS profile, or set VITE_API_PROXY_TARGET to the backend address. ${error.message}`)
@@ -77,9 +82,14 @@ async function api(base, path, options = {}) {
     const serverMessage = payload && typeof payload === 'object'
       ? payload.message || payload.detail || payload.title
       : detail
-    throw new Error(typeof serverMessage === 'string' && serverMessage.trim()
+    if (response.status === 401 && auth.onUnauthorized && !path.startsWith('/auth/login')) {
+      auth.onUnauthorized()
+    }
+    const err = new Error(typeof serverMessage === 'string' && serverMessage.trim()
       ? serverMessage.trim()
       : 'The request could not be completed. Please try again.')
+    err.status = response.status
+    throw err
   }
   if (response.status === 204) return null
   const body = await response.text()
@@ -98,7 +108,9 @@ async function downloadFile(base, path, defaultFilename = 'download.xlsx') {
   const localAddress = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(root)
   const useDevProxy = import.meta.env.DEV && (!root || localAddress)
   const requestRoot = useDevProxy ? '' : root
-  const response = await fetch(`${requestRoot}${path}`)
+  const token = localStorage.getItem(TOKEN_KEY)
+  const headers = token ? { Authorization: `Bearer ${token}` } : {}
+  const response = await fetch(`${requestRoot}${path}`, { headers })
   if (!response.ok) {
     const detail = await response.text()
     throw new Error(`${response.status} ${response.statusText}${detail ? `: ${detail}` : ''}`)
@@ -119,6 +131,10 @@ function App() {
   const [page, setPage] = useState(initialRoute.page)
   const [labDetailId, setLabDetailId] = useState(initialRoute.labId)
   const apiBase = localStorage.getItem(API_KEY) || ''
+  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY) || '')
+  const [currentUser, setCurrentUser] = useState(null)
+  const [authChecking, setAuthChecking] = useState(() => Boolean(localStorage.getItem(TOKEN_KEY)))
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const [notice, setNotice] = useState(null)
   const [modal, setModal] = useState(null)
@@ -127,7 +143,47 @@ function App() {
   const [logsPreset, setLogsPreset] = useState('all')
   const [labListingActive, setLabListingActive] = useState(true)
 
-  const request = useCallback((path, options) => api(apiBase, path, options), [apiBase])
+  const signOut = useCallback((message) => {
+    localStorage.removeItem(TOKEN_KEY)
+    setToken('')
+    setCurrentUser(null)
+    setChangePasswordOpen(false)
+    if (message) setNotice({ id: `${Date.now()}-${Math.random()}`, message, error: true })
+  }, [])
+
+  const request = useCallback((path, options) => api(apiBase, path, options, {
+    token,
+    onUnauthorized: () => signOut('Your session has expired or was revoked. Please sign in again.'),
+  }), [apiBase, token, signOut])
+
+  const publicRequest = useCallback((path, options) => api(apiBase, path, options), [apiBase])
+
+  useEffect(() => {
+    if (!token) {
+      setCurrentUser(null)
+      setAuthChecking(false)
+      return
+    }
+    let active = true
+    setAuthChecking(true)
+    api(apiBase, '/auth/me', {}, { token })
+      .then(user => {
+        if (active) setCurrentUser(user)
+      })
+      .catch(() => {
+        if (active) signOut('Your session has expired or was revoked. Please sign in again.')
+      })
+      .finally(() => {
+        if (active) setAuthChecking(false)
+      })
+    return () => { active = false }
+  }, [apiBase, token, signOut])
+
+  const isAdmin = Number(currentUser?.role) === 1
+  const visibleNavItems = useMemo(
+    () => navItems.filter(([id]) => id !== 'accounts' || isAdmin),
+    [isAdmin],
+  )
   const goToPage = useCallback((nextPage) => {
     setPage(nextPage)
     setLabDetailId(null)
@@ -161,10 +217,36 @@ function App() {
   }
   const askConfirm = (options, action) => setConfirmation({ options, action })
   const reload = () => setRefresh(x => x + 1)
+  const handleLogin = (auth) => {
+    localStorage.setItem(TOKEN_KEY, auth.accessToken)
+    setToken(auth.accessToken)
+    setCurrentUser(auth.account)
+    setNotice(null)
+  }
+
+  if (authChecking) {
+    return <div className="auth-shell"><div className="auth-card"><div className="loading">Verifying session…</div></div></div>
+  }
+
+  if (!token || !currentUser) {
+    return <div className="app-shell">
+      <AuthScreen publicRequest={publicRequest} onLogin={handleLogin} notify={notify} />
+      {notice && <MessageToast notice={notice} onClose={() => setNotice(null)} />}
+    </div>
+  }
+
   return <div className="app-shell">
     <main className="main-area">
       <header className="topbar">
-        <nav className="primary-nav" aria-label="Main navigation">{navItems.map(([id, label, icon]) => <button key={id} className={`nav-item ${page === id ? 'active' : ''}`} aria-current={page === id ? 'page' : undefined} onClick={() => { goToPage(id); if (id === 'logs') setLogsPreset('all') }}><Icon name={icon} className="nav-icon" /><span>{label}</span></button>)}</nav>
+        <nav className="primary-nav" aria-label="Main navigation">{visibleNavItems.map(([id, label, icon]) => <button key={id} className={`nav-item ${page === id ? 'active' : ''}`} aria-current={page === id ? 'page' : undefined} onClick={() => { goToPage(id); if (id === 'logs') setLogsPreset('all') }}><Icon name={icon} className="nav-icon" /><span>{label}</span></button>)}</nav>
+        <div className="topbar-user">
+          <span className="topbar-user-meta">
+            <strong>{currentUser.fullName}</strong>
+            <span className="role-pill">{enumName(currentUser.role, { 1: 'Admin', 2: 'User' })}</span>
+          </span>
+          <button className="button button-light small" onClick={() => setChangePasswordOpen(true)}>Password</button>
+          <button className="button button-light small" onClick={() => signOut()}>Sign out</button>
+        </div>
       </header>
       <div className="content">
         {page === 'overview' && <><Overview request={request} refresh={refresh} setPage={goToPage} setLogsPreset={setLogsPreset} setSelectedLab={setSelectedLab} /><CampusPulse request={request} refresh={refresh} openLabDetails={openLabDetails} goToPage={goToPage} openLabs={active => { setLabListingActive(active); goToPage('labs') }} /></>}
@@ -172,7 +254,9 @@ function App() {
         {page === 'lab-detail' && <LabDetails labId={labDetailId} request={request} refresh={refresh} goBack={() => goToPage('labs')} goToPage={goToPage} setSelectedLab={setSelectedLab} />}
         {page === 'logs' && <Logs request={request} apiBase={apiBase} refresh={refresh} selectedLab={selectedLab} setSelectedLab={setSelectedLab} preset={logsPreset} setPreset={setLogsPreset} askConfirm={askConfirm} notify={notify} />}
         {page === 'visitors' && <Visitors request={request} refresh={refresh} notify={notify} askConfirm={askConfirm} />}
-        {page === 'accounts' && <Accounts request={request} refresh={refresh} notify={notify} askConfirm={askConfirm} />}
+        {page === 'accounts' && (isAdmin
+          ? <Accounts request={request} currentUser={currentUser} refresh={refresh} notify={notify} askConfirm={askConfirm} />
+          : <ErrorBox message="You do not have permission to manage dashboard accounts. Admin access is required." />)}
         {page === 'requests' && <Requests request={request} refresh={refresh} notify={notify} askConfirm={askConfirm} />}
         {page === 'warnings' && <Warnings request={request} refresh={refresh} notify={notify} askConfirm={askConfirm} />}
       </div>
@@ -186,7 +270,186 @@ function App() {
     </footer>
     {notice && <MessageToast notice={notice} onClose={() => setNotice(null)} />}
     {modal && <LabModal item={modal === 'new' ? null : modal} onClose={() => setModal(null)} request={request} onSaved={() => { setModal(null); reload(); notify(modal === 'new' ? 'Lab created.' : 'Lab updated.') }} onError={e => notify(e.message, true)} />}
+    {changePasswordOpen && <ChangePasswordModal request={request} onClose={() => setChangePasswordOpen(false)} onChanged={() => { signOut('Password updated. Please sign in again with your new password.') }} onError={e => notify(e.message, true)} />}
     {confirmation && <ConfirmDialog options={confirmation.options} onClose={() => setConfirmation(null)} onConfirm={async () => { await confirmation.action(); setConfirmation(null) }} />}
+  </div>
+}
+
+function AuthScreen({ publicRequest, onLogin, notify }) {
+  const [mode, setMode] = useState('login')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [info, setInfo] = useState('')
+
+  const switchMode = next => { setMode(next); setError(''); setInfo('') }
+
+  async function submitLogin(e) {
+    e.preventDefault(); setBusy(true); setError(''); setInfo('')
+    const data = new FormData(e.currentTarget)
+    try {
+      const auth = await publicRequest('/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: String(data.get('email') || '').trim(), password: String(data.get('password') || '') }),
+      })
+      onLogin(auth)
+    } catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+
+  async function submitForgot(e) {
+    e.preventDefault(); setBusy(true); setError(''); setInfo('')
+    const data = new FormData(e.currentTarget)
+    try {
+      const res = await publicRequest('/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: String(data.get('email') || '').trim() }),
+      })
+      setInfo(res?.message || 'If an active account exists for that email, a password reset message has been sent.')
+    } catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+
+  async function submitReset(e) {
+    e.preventDefault(); setBusy(true); setError(''); setInfo('')
+    const data = new FormData(e.currentTarget)
+    try {
+      await publicRequest('/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: String(data.get('email') || '').trim(),
+          token: String(data.get('token') || '').trim(),
+          newPassword: String(data.get('newPassword') || ''),
+        }),
+      })
+      notify('Password reset successful. You can now sign in.')
+      switchMode('login')
+    } catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+
+  async function submitConfirmEmail(e) {
+    e.preventDefault(); setBusy(true); setError(''); setInfo('')
+    const data = new FormData(e.currentTarget)
+    try {
+      await publicRequest('/auth/confirm-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: Number(data.get('userId')), token: String(data.get('token') || '').trim() }),
+      })
+      notify('Email confirmed. You can now sign in.')
+      switchMode('login')
+    } catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+
+  async function submitConfirmEmailChange(e) {
+    e.preventDefault(); setBusy(true); setError(''); setInfo('')
+    const data = new FormData(e.currentTarget)
+    try {
+      await publicRequest('/auth/confirm-email-change', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: Number(data.get('userId')),
+          newEmail: String(data.get('newEmail') || '').trim(),
+          token: String(data.get('token') || '').trim(),
+        }),
+      })
+      notify('Email change confirmed. Sign in with your new email address.')
+      switchMode('login')
+    } catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+
+  const titles = {
+    login: ['SIGN IN', 'Welcome back', 'Sign in with your dashboard account to continue.'],
+    forgot: ['ACCOUNT RECOVERY', 'Forgot password', 'Enter your email address to request a password reset token.'],
+    reset: ['ACCOUNT RECOVERY', 'Reset password', 'Enter your email, reset token, and new strong password.'],
+    confirmEmail: ['VERIFICATION', 'Confirm email', 'Enter your user ID and confirmation token.'],
+    confirmEmailChange: ['VERIFICATION', 'Confirm email change', 'Enter your user ID, new email address, and confirmation token.'],
+  }
+  const [eyebrow, title, subtitle] = titles[mode]
+
+  return <div className="auth-shell">
+    <section className="auth-card">
+      <div className="auth-brand"><Icon name="shield-check" size={22} /><span><strong>MONITOR</strong><small>CONTROL CENTER</small></span></div>
+      <span className="eyebrow">{eyebrow}</span>
+      <h1>{title}</h1>
+      <p className="auth-copy">{subtitle}</p>
+      {error && <div className="notice notice-error" role="alert"><span>{error}</span></div>}
+      {info && <div className="notice" role="status"><span>{info}</span></div>}
+
+      {mode === 'login' && <form className="form-stack" onSubmit={submitLogin}>
+        <label>Email address<input name="email" type="email" autoComplete="username" required placeholder="admin@example.test" /></label>
+        <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
+        <button className="button button-primary auth-submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+      </form>}
+
+      {mode === 'forgot' && <form className="form-stack" onSubmit={submitForgot}>
+        <label>Email address<input name="email" type="email" required /></label>
+        <button className="button button-primary auth-submit" disabled={busy}>{busy ? 'Sending…' : 'Send reset token'}</button>
+      </form>}
+
+      {mode === 'reset' && <form className="form-stack" onSubmit={submitReset}>
+        <label>Email address<input name="email" type="email" required /></label>
+        <label>Reset token<input name="token" required /></label>
+        <label>New password<input name="newPassword" type="password" required minLength="12" maxLength="128" /></label>
+        <small className="form-hint">Minimum 12 characters with uppercase, lowercase, number, and symbol.</small>
+        <button className="button button-primary auth-submit" disabled={busy}>{busy ? 'Resetting…' : 'Reset password'}</button>
+      </form>}
+
+      {mode === 'confirmEmail' && <form className="form-stack" onSubmit={submitConfirmEmail}>
+        <label>User ID<input name="userId" type="number" min="1" required /></label>
+        <label>Confirmation token<input name="token" required /></label>
+        <button className="button button-primary auth-submit" disabled={busy}>{busy ? 'Confirming…' : 'Confirm email'}</button>
+      </form>}
+
+      {mode === 'confirmEmailChange' && <form className="form-stack" onSubmit={submitConfirmEmailChange}>
+        <label>User ID<input name="userId" type="number" min="1" required /></label>
+        <label>New email address<input name="newEmail" type="email" required /></label>
+        <label>Confirmation token<input name="token" required /></label>
+        <button className="button button-primary auth-submit" disabled={busy}>{busy ? 'Confirming…' : 'Confirm email change'}</button>
+      </form>}
+
+      <div className="auth-links">
+        {mode !== 'login' && <button type="button" className="text-button" onClick={() => switchMode('login')}>Back to sign in</button>}
+        {mode === 'login' && <>
+          <button type="button" className="text-button" onClick={() => switchMode('forgot')}>Forgot password?</button>
+          <button type="button" className="text-button" onClick={() => switchMode('reset')}>Have a reset token?</button>
+          <button type="button" className="text-button" onClick={() => switchMode('confirmEmail')}>Confirm email</button>
+          <button type="button" className="text-button" onClick={() => switchMode('confirmEmailChange')}>Confirm email change</button>
+        </>}
+        {mode === 'forgot' && <button type="button" className="text-button" onClick={() => switchMode('reset')}>Enter reset token</button>}
+      </div>
+    </section>
+  </div>
+}
+
+function ChangePasswordModal({ request, onClose, onChanged, onError }) {
+  const [busy, setBusy] = useState(false)
+  async function submit(e) {
+    e.preventDefault(); setBusy(true)
+    const data = new FormData(e.currentTarget)
+    try {
+      await request('/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentPassword: String(data.get('currentPassword') || ''),
+          newPassword: String(data.get('newPassword') || ''),
+        }),
+      })
+      onChanged()
+    } catch (err) { onError(err) } finally { setBusy(false) }
+  }
+  return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && !busy && onClose()}>
+    <section className="modal" role="dialog" aria-modal="true" aria-label="Change password">
+      <div className="modal-heading"><div><span className="eyebrow">SECURITY</span><h2>Change password</h2></div><button className="icon-button" onClick={onClose} disabled={busy}><Icon name="close" size={16} /></button></div>
+      <form className="form-stack" onSubmit={submit}>
+        <label>Current password<input name="currentPassword" type="password" required autoComplete="current-password" /></label>
+        <label>New password<input name="newPassword" type="password" required minLength="12" maxLength="128" autoComplete="new-password" /></label>
+        <small className="form-hint">Minimum 12 characters with uppercase, lowercase, number, symbol, and at least 4 unique characters.</small>
+        <div className="modal-actions"><button type="button" className="button button-light" onClick={onClose} disabled={busy}>Cancel</button><button className="button button-primary" disabled={busy}>{busy ? 'Updating…' : 'Update password'}</button></div>
+      </form>
+    </section>
   </div>
 }
 
@@ -935,9 +1198,10 @@ function VisitorLabModal({ visitor, request, onClose, onAdded, onError }) {
 }
 function avatar(bytes, name) { return <span className="person-avatar">{bytes ? <img src={`data:image/jpeg;base64,${bytes}`} alt="" /> : name?.slice(0, 1)?.toUpperCase()}</span> }
 
-function Accounts({ request, refresh, notify, askConfirm }) {
+function Accounts({ request, currentUser, refresh, notify, askConfirm }) {
   const [page, setPage] = useState(1)
   const [editing, setEditing] = useState(null)
+  const [emailChangeAccount, setEmailChangeAccount] = useState(null)
   const [create, setCreate] = useState(false)
   const [draft, setDraft] = useState({ Name: '', Email: '', role: '', IsActive: '' })
   const [filters, setFilters] = useState({})
@@ -949,41 +1213,75 @@ function Accounts({ request, refresh, notify, askConfirm }) {
   const query = params.toString()
   const hasFilters = Boolean(filters.Name || filters.Email || filters.role || filters.IsActive)
   const load = useLoad(() => request(hasFilters ? `/dashboardAccount/search?${query}` : `/dashboardAccount?pageNumber=${page}&pageSize=10`), [request, refresh, query, hasFilters, page])
-  const update = async (account, fields) => { try { await request(`/dashboardAccount/${account.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fields) }); notify('Account updated.'); load.refresh() } catch (e) { notify(e.message, true) } }
-  const toggle = account => { const action = account.isActive ? 'deactivate' : 'activate'; askConfirm({ title: `${account.isActive ? 'Deactivate' : 'Activate'} this account?`, message: `${account.fullName} will ${account.isActive ? 'lose' : 'regain'} dashboard access.`, confirmText: `${account.isActive ? 'Deactivate' : 'Activate'} account`, danger: account.isActive }, async () => { try { await request(`/dashboardAccount/${action}/${account.id}`, { method: 'PATCH' }); notify(`Account ${action}d.`); load.refresh() } catch (e) { notify(e.message, true) } }) }
+  const toggle = account => { const action = account.isActive ? 'deactivate' : 'activate'; askConfirm({ title: `${account.isActive ? 'Deactivate' : 'Activate'} this account?`, message: `${account.fullName} will ${account.isActive ? 'lose' : 'regain'} dashboard access immediately.`, confirmText: `${account.isActive ? 'Deactivate' : 'Activate'} account`, danger: account.isActive }, async () => { try { await request(`/dashboardAccount/${action}/${account.id}`, { method: 'PATCH' }); notify(`Account ${action}d.`); load.refresh() } catch (e) { notify(e.message, true) } }) }
   const remove = account => askConfirm({ title: 'Delete this account?', message: `The dashboard account for ${account.fullName} will be permanently removed.`, confirmText: 'Delete account', danger: true }, async () => { try { await request(`/dashboardAccount/${account.id}`, { method: 'DELETE' }); notify('Account deleted.'); load.refresh() } catch (e) { notify(e.message, true) } })
-  return <><PageTitle eyebrow="ACCESS" title="Dashboard accounts" description="Create accounts and manage names, roles, and access status." action={<button className="button button-primary" onClick={() => setCreate(true)}><Icon name="plus" size={15} /> Add account</button>} />
+  return <><PageTitle eyebrow="ACCESS" title="Dashboard accounts" description="Create accounts and manage names, roles, email verification, and access status." action={<button className="button button-primary" onClick={() => setCreate(true)}><Icon name="plus" size={15} /> Add account</button>} />
     <Panel title="All accounts" subtitle={load.data ? `${load.data.totalCount} matching dashboard accounts` : 'Account access and roles'}>
       <FilterBar fields={[{ name: 'Name', label: 'Full name', placeholder: 'Search by name' }, { name: 'Email', label: 'Email', placeholder: 'Search by email' }, { name: 'role', label: 'Role', options: [['1', 'Admin'], ['2', 'User']] }, { name: 'IsActive', label: 'Access status', options: [['true', 'Active'], ['false', 'Inactive']] }]} values={draft} onChange={(key, value) => setDraft(s => ({ ...s, [key]: value }))} onSubmit={e => { e.preventDefault(); setPage(1); setFilters({ ...draft }) }} onClear={() => { setDraft({ Name: '', Email: '', role: '', IsActive: '' }); setFilters({}); setPage(1) }} />
       {load.error ? <ErrorBox message={load.error} retry={load.refresh} /> : load.loading ? <div className="loading">Loading accounts…</div> : load.data?.items?.length ? <><Table headers={['Account', 'Email', 'Role', 'Status', 'Actions']}>
-        {load.data.items.map(a => <tr key={a.id}><td><div className="account-cell"><span className="initial-avatar">{a.fullName?.slice(0, 1)?.toUpperCase()}</span><strong>{a.fullName}</strong></div></td><td>{a.email}</td><td><span className="role-pill">{enumName(a.role, { 1: 'Admin', 2: 'User' })}</span></td><td><span className={`access-state ${a.isActive ? 'is-active' : 'is-inactive'}`}><i />{a.isActive ? 'Active' : 'Inactive'}</span></td><td><div className="row-actions"><button className="button button-light" onClick={() => setEditing(a)}>Edit</button>{a.role !== 1 && <>{a.isActive ? <button className="button button-light small deactivate-action" onClick={() => toggle(a)}><Icon name="user-round-x" size={14} />Deactivate</button> : <button className="button button-light" onClick={() => toggle(a)}>Activate</button>}<button className="icon-button danger" title="Delete account" onClick={() => remove(a)}><Icon name="trash" size={16} /></button></>}</div></td></tr>)}
+        {load.data.items.map(a => {
+          const isSelf = currentUser?.id === a.id
+          const canManageLifecycle = a.role !== 1 && !isSelf
+          return <tr key={a.id}><td><div className="account-cell"><span className="initial-avatar">{a.fullName?.slice(0, 1)?.toUpperCase()}</span><strong>{a.fullName}{isSelf && <small className="self-tag"> (You)</small>}</strong></div></td><td><div className="email-cell"><span>{a.email}</span><span className={`email-state ${a.emailConfirmed ? 'is-verified' : 'is-pending'}`}>{a.emailConfirmed ? 'Verified' : 'Unverified'}</span></div></td><td><span className="role-pill">{enumName(a.role, { 1: 'Admin', 2: 'User' })}</span></td><td><span className={`access-state ${a.isActive ? 'is-active' : 'is-inactive'}`}><i />{a.isActive ? 'Active' : 'Inactive'}</span></td><td><div className="row-actions"><button className="button button-light" onClick={() => setEditing(a)}>Edit</button><button className="button button-light small" onClick={() => setEmailChangeAccount(a)}>Change email</button>{canManageLifecycle && <>{a.isActive ? <button className="button button-light small deactivate-action" onClick={() => toggle(a)}><Icon name="user-round-x" size={14} />Deactivate</button> : <button className="button button-light" onClick={() => toggle(a)}>Activate</button>}<button className="icon-button danger" title="Delete account" onClick={() => remove(a)}><Icon name="trash" size={16} /></button></>}</div></td></tr>
+        })}
       </Table><Pager page={page} total={load.data.totalPages} onPage={setPage} /></> : <Empty>No dashboard accounts found.</Empty>}
     </Panel>
-    {(create || editing) && <AccountModal item={editing} onClose={() => { setCreate(false); setEditing(null) }} request={request} onSaved={() => { setCreate(false); setEditing(null); notify(editing ? 'Account updated.' : 'Account created.'); load.refresh() }} onError={e => notify(e.message, true)} />}
+    {(create || editing) && <AccountModal item={editing} currentUser={currentUser} onClose={() => { setCreate(false); setEditing(null) }} request={request} onSaved={() => { setCreate(false); setEditing(null); notify(editing ? 'Account updated.' : 'Account created.'); load.refresh() }} onError={e => notify(e.message, true)} />}
+    {emailChangeAccount && <EmailChangeModal account={emailChangeAccount} request={request} onClose={() => setEmailChangeAccount(null)} onSent={() => { setEmailChangeAccount(null); notify('Email change confirmation sent to the new address.') }} onError={e => notify(e.message, true)} />}
   </>
 }
-function AccountModal({ item, onClose, request, onSaved, onError }) {
+function AccountModal({ item, currentUser, onClose, request, onSaved, onError }) {
   const [busy, setBusy] = useState(false)
   const [role, setRole] = useState(Number(item?.role ?? 2))
   const [selectedLabIds, setSelectedLabIds] = useState([])
   const labs = useLoad(() => request('/lab/Active?pageNumber=1&pageSize=100'), [request])
+  const isSelf = Boolean(item && currentUser?.id === item.id)
   const isEditingAdmin = Boolean(item && Number(item.role) === 1)
+  const isRoleLocked = isEditingAdmin || isSelf
   const isCreatingAdmin = !item && role === 1
   const activeLabIds = useMemo(() => (labs.data?.items ?? []).map(lab => lab.id), [labs.data])
   const effectiveLabIds = isCreatingAdmin ? activeLabIds : selectedLabIds
 
   async function submit(e) {
     e.preventDefault(); setBusy(true); const data = new FormData(e.currentTarget)
-    const fields = { fullName: data.get('fullName'), email: data.get('email'), role: isEditingAdmin ? Number(item.role) : role }
-    if (!item) fields.labIds = effectiveLabIds
-    if (data.get('password')) fields.password = data.get('password')
+    const fields = item
+      ? { fullName: String(data.get('fullName') || '').trim() }
+      : { fullName: String(data.get('fullName') || '').trim(), email: String(data.get('email') || '').trim(), password: String(data.get('password') || ''), role, labIds: effectiveLabIds }
+    if (item && !isRoleLocked) fields.role = role
+    if (item && !isEditingAdmin && role !== 1 && selectedLabIds.length > 0) fields.labIds = selectedLabIds
     if (!item && effectiveLabIds.length === 0) { setBusy(false); onError(new Error('Select at least one lab for this account.')); return }
     try {
       await request(item ? `/dashboardAccount/${item.id}` : '/dashboardAccount/create', { method: item ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fields) })
       onSaved()
     } catch (error) { onError(error) } finally { setBusy(false) }
   }
-  return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}><section className="modal"><div className="modal-heading"><div><span className="eyebrow">ACCOUNT ACCESS</span><h2>{item ? 'Edit account' : 'Add an account'}</h2></div><button className="icon-button" onClick={onClose}><Icon name="close" size={16} /></button></div><form onSubmit={submit} className="form-stack"><label>Full name<input name="fullName" required defaultValue={item?.fullName || ''} /></label><label>Email address<input name="email" type="email" required defaultValue={item?.email || ''} /></label><label>{item ? 'New password (optional)' : 'Password'}<input name="password" type="password" required={!item} minLength="8" /></label>{!isEditingAdmin && <label>Role<select name="role" value={role} onChange={e => setRole(Number(e.target.value))}><option value="1">Admin</option><option value="2">User</option></select></label>}{!item && <div className="form-field"><strong>Assigned labs</strong><small>{isCreatingAdmin ? 'All active labs are automatically assigned and locked for Admin accounts.' : 'Select at least one lab. The backend requires a lab assignment when creating an account.'}</small>{labs.loading ? <div className="loading">Loading active labs…</div> : labs.error ? <ErrorBox message={labs.error} retry={labs.refresh} /> : labs.data?.items?.length ? <div className="check-list">{labs.data.items.map(lab => <label className={`check-row ${isCreatingAdmin ? 'is-locked' : ''}`} key={lab.id}><input type="checkbox" checked={isCreatingAdmin ? true : selectedLabIds.includes(lab.id)} disabled={isCreatingAdmin} onChange={e => { if (isCreatingAdmin) return; setSelectedLabIds(ids => e.target.checked ? [...ids, lab.id] : ids.filter(id => id !== lab.id)) }} /><span><strong>{lab.name}</strong><small>{lab.capacity} seats · Lab #{lab.id}</small></span></label>)}</div> : <Empty>No active labs available. Add or restore a lab before creating an account.</Empty>}</div>}<div className="modal-actions"><button type="button" className="button button-light" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy || (!item && (labs.loading || !labs.data?.items?.length || effectiveLabIds.length === 0))}>{busy ? 'Saving…' : item ? 'Save changes' : 'Create account'}</button></div></form></section></div>
+  return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}><section className="modal"><div className="modal-heading"><div><span className="eyebrow">ACCOUNT ACCESS</span><h2>{item ? 'Edit account' : 'Add an account'}</h2></div><button className="icon-button" onClick={onClose}><Icon name="close" size={16} /></button></div><form onSubmit={submit} className="form-stack"><label>Full name<input name="fullName" required maxLength="150" defaultValue={item?.fullName || ''} /></label>{!item ? <><label>Email address<input name="email" type="email" required maxLength="256" /></label><label>Password<input name="password" type="password" required minLength="12" maxLength="128" /></label><small className="form-hint">Minimum 12 characters with uppercase, lowercase, number, symbol, and at least 4 unique characters.</small></> : <div className="form-hint">Email and password are changed through secure verification flows (<strong>Change email</strong> button or <strong>Password</strong> / reset token).</div>}{!isRoleLocked && <label>Role<select name="role" value={role} onChange={e => setRole(Number(e.target.value))}><option value="1">Admin</option><option value="2">User</option></select></label>}{(!item || (!isEditingAdmin && role !== 1)) && <div className="form-field"><strong>{item ? 'Replace assigned labs (optional)' : 'Assigned labs'}</strong><small>{isCreatingAdmin ? 'All active labs are automatically assigned and locked for Admin accounts.' : item ? 'Leave unchecked to keep current lab assignments, or select one or more labs to replace them.' : 'Select at least one lab. The backend requires a lab assignment when creating an account.'}</small>{labs.loading ? <div className="loading">Loading active labs…</div> : labs.error ? <ErrorBox message={labs.error} retry={labs.refresh} /> : labs.data?.items?.length ? <div className="check-list">{labs.data.items.map(lab => <label className={`check-row ${isCreatingAdmin ? 'is-locked' : ''}`} key={lab.id}><input type="checkbox" checked={isCreatingAdmin ? true : selectedLabIds.includes(lab.id)} disabled={isCreatingAdmin} onChange={e => { if (isCreatingAdmin) return; setSelectedLabIds(ids => e.target.checked ? [...ids, lab.id] : ids.filter(id => id !== lab.id)) }} /><span><strong>{lab.name}</strong><small>{lab.capacity} seats · Lab #{lab.id}</small></span></label>)}</div> : <Empty>No active labs available. Add or restore a lab before creating an account.</Empty>}</div>}<div className="modal-actions"><button type="button" className="button button-light" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy || (!item && (labs.loading || !labs.data?.items?.length || effectiveLabIds.length === 0))}>{busy ? 'Saving…' : item ? 'Save changes' : 'Create account'}</button></div></form></section></div>
+}
+
+function EmailChangeModal({ account, request, onClose, onSent, onError }) {
+  const [busy, setBusy] = useState(false)
+  async function submit(e) {
+    e.preventDefault(); setBusy(true)
+    const data = new FormData(e.currentTarget)
+    try {
+      await request(`/dashboardAccount/${account.id}/change-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newEmail: String(data.get('newEmail') || '').trim() }),
+      })
+      onSent()
+    } catch (err) { onError(err) } finally { setBusy(false) }
+  }
+  return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && !busy && onClose()}>
+    <section className="modal" role="dialog" aria-modal="true" aria-label={`Change email for ${account.fullName}`}>
+      <div className="modal-heading"><div><span className="eyebrow">EMAIL VERIFICATION</span><h2>Change email</h2></div><button className="icon-button" onClick={onClose} disabled={busy}><Icon name="close" size={16} /></button></div>
+      <p className="modal-copy">Send a verification token to a new email address for <strong>{account.fullName}</strong> (current: {account.email}).</p>
+      <form className="form-stack" onSubmit={submit}>
+        <label>New email address<input name="newEmail" type="email" required maxLength="256" autoFocus /></label>
+        <div className="modal-actions"><button type="button" className="button button-light" onClick={onClose} disabled={busy}>Cancel</button><button className="button button-primary" disabled={busy}>{busy ? 'Sending…' : 'Send verification'}</button></div>
+      </form>
+    </section>
+  </div>
 }
 
 function Requests({ request, refresh, notify, askConfirm }) {

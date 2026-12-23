@@ -1,22 +1,16 @@
-﻿using Domain.Enums;
-using System;
-using System.Collections.Generic;
+using Domain.Enums;
 using System.ComponentModel.DataAnnotations;
-using System.Text;
 
 namespace Application.DTOs.RequestDtos
 {
     public class UpdateDashboardAccountDto
     {
-     
+        [MaxLength(150)]
         public string? FullName { get; set; }
 
-        [EmailAddress]
- 
-        public string? Email { get; set; }
-
-        public string? Password { get; set; }
-
+        [EnumDataType(typeof(Role))]
         public Role? Role { get; set; }
+
+        public List<int>? LabIds { get; set; }
     }
 }

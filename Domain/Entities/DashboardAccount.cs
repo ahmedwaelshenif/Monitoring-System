@@ -1,32 +1,20 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using Domain.Enums;
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Identity;
 
 namespace Domain.Entities
 {
-    public class DashboardAccount
+    public class DashboardAccount : IdentityUser<int>
     {
-        [Key]
-        public int Id { get; set; }
-
         [Required]
-        public string FullName { get; set; }
-
-        [EmailAddress]
-        [Required]
-        public string Email { get; set; }
-
-        [Required]
-        public string PasswordHash { get; set; }
-
-        public Role Role { get; set; }
-
+        [MaxLength(150)]
+        public string FullName { get; set; } = string.Empty;
 
         public bool IsActive { get; set; } = true;
 
-        public ICollection<Lab> Labs { get; set; } = new List<Lab>();
+        public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
+        public DateTime? UpdatedAtUtc { get; set; }
+
+        public ICollection<Lab> Labs { get; set; } = new List<Lab>();
     }
 }

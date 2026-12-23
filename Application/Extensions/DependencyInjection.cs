@@ -1,10 +1,8 @@
 using Application.Interfaces.Services;
 using Application.Services;
-using Domain.Entities;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Application.Common;
+namespace Application.Extensions;
 
 public static class DependencyInjection
 {
@@ -13,10 +11,10 @@ public static class DependencyInjection
         services.AddScoped<IRegistrationRequestService, RegistrationRequestService>();
         services.AddScoped<IVisitorService, VisitorService>();
         services.AddScoped<IDashboardAccountService, DashboardAccountService>();
+        services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IEntryLogService, EntryLogService>();
         services.AddScoped<ILabService, LabService>();
         services.AddScoped<IWarningService, WarningService>();
-        services.AddScoped<IPasswordHasher<DashboardAccount>, PasswordHasher<DashboardAccount>>();
 
         return services;
     }
