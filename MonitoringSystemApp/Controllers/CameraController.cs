@@ -1,12 +1,16 @@
 using Application.DTOs.RequestDtos;
 using Application.DTOs.ResponseDtos;
 using Application.Interfaces.Services;
+using Domain.Enums;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace MonitoringSystemApp.Controllers
 {
     [ApiController]
     [Route("[controller]")]
+    [Authorize]
     public class CameraController : ControllerBase
     {
         private readonly ICameraService _cameraService;
@@ -19,6 +23,7 @@ namespace MonitoringSystemApp.Controllers
         }
 
         [HttpPost("create")]
+        [Authorize(Roles = RoleNames.Admin)]
         public async Task<IActionResult> CreateCamera([FromBody] CameraRequestDto dto)
         {
             await _cameraService.CreateAsync(dto);
@@ -28,18 +33,19 @@ namespace MonitoringSystemApp.Controllers
         [HttpGet("{id}")]
         public async Task<ActionResult<CameraResponseDto>> GetById(int id)
         {
-            var camera = await _cameraService.GetByIdAsync(id);
+            var camera = await _cameraService.GetByIdAsync(id, GetActingUserId(), IsAdmin());
             return Ok(camera);
         }
 
         [HttpGet("{id}/stream-info")]
         public async Task<ActionResult<CameraStreamInfoDto>> GetStreamInfo(int id)
         {
-            var info = await _cameraService.GetStreamInfoAsync(id);
+            var info = await _cameraService.GetStreamInfoAsync(id, GetActingUserId(), IsAdmin());
             return Ok(info);
         }
 
         [HttpGet("frigate/config-preview")]
+        [Authorize(Roles = RoleNames.Admin)]
         public async Task<IActionResult> PreviewFrigateConfig(CancellationToken cancellationToken)
         {
             var yaml = await _frigateConfigGenerator.GenerateYamlAsync(cancellationToken);
@@ -47,13 +53,17 @@ namespace MonitoringSystemApp.Controllers
         }
 
         [HttpPost("frigate/sync-config")]
+        [Authorize(Roles = RoleNames.Admin)]
         public async Task<IActionResult> SyncFrigateConfig(CancellationToken cancellationToken)
         {
-            var path = await _frigateConfigGenerator.WriteConfigFileAsync(cancellationToken);
+            var (path, restarted) = await _frigateConfigGenerator.SyncAndRestartAsync(cancellationToken);
             return Ok(new
             {
-                message = "Frigate config generated successfully. Restart the Frigate container to apply changes.",
-                configPath = path
+                message = restarted
+                    ? "Frigate config updated and restart triggered automatically."
+                    : "Frigate config updated, but automatic restart failed. Ensure Frigate is running.",
+                configPath = path,
+                restartTriggered = restarted
             });
         }
 
@@ -62,7 +72,7 @@ namespace MonitoringSystemApp.Controllers
             [FromQuery] int pageNumber = 1,
             [FromQuery] int pageSize = 10)
         {
-            var result = await _cameraService.GetAllAsync(pageNumber, pageSize, true);
+            var result = await _cameraService.GetAllAsync(pageNumber, pageSize, true, GetActingUserId(), IsAdmin());
             return Ok(result);
         }
 
@@ -71,7 +81,7 @@ namespace MonitoringSystemApp.Controllers
             [FromQuery] int pageNumber = 1,
             [FromQuery] int pageSize = 10)
         {
-            var result = await _cameraService.GetAllAsync(pageNumber, pageSize, false);
+            var result = await _cameraService.GetAllAsync(pageNumber, pageSize, false, GetActingUserId(), IsAdmin());
             return Ok(result);
         }
 
@@ -82,18 +92,19 @@ namespace MonitoringSystemApp.Controllers
             [FromQuery] int pageSize = 10,
             [FromQuery] bool? isActive = true)
         {
-            var result = await _cameraService.GetByLabAsync(labId, pageNumber, pageSize, isActive);
+            var result = await _cameraService.GetByLabAsync(labId, pageNumber, pageSize, isActive, GetActingUserId(), IsAdmin());
             return Ok(result);
         }
 
         [HttpGet("search")]
         public async Task<ActionResult<PagedResponseDto<CameraResponseDto>>> Search([FromQuery] CameraFilterDto filter)
         {
-            var result = await _cameraService.SearchAsync(filter);
+            var result = await _cameraService.SearchAsync(filter, GetActingUserId(), IsAdmin());
             return Ok(result);
         }
 
         [HttpPatch("{id}")]
+        [Authorize(Roles = RoleNames.Admin)]
         public async Task<IActionResult> UpdateCamera(int id, [FromBody] UpdateCameraDto dto)
         {
             await _cameraService.UpdateAsync(id, dto);
@@ -101,6 +112,7 @@ namespace MonitoringSystemApp.Controllers
         }
 
         [HttpPatch("{id}/lab/{labId}")]
+        [Authorize(Roles = RoleNames.Admin)]
         public async Task<IActionResult> AssignLab(int id, int labId)
         {
             await _cameraService.AssignLabAsync(id, labId);
@@ -108,6 +120,7 @@ namespace MonitoringSystemApp.Controllers
         }
 
         [HttpDelete("{id}")]
+        [Authorize(Roles = RoleNames.Admin)]
         public async Task<IActionResult> SoftDelete(int id)
         {
             await _cameraService.SoftDeleteAsync(id);
@@ -115,6 +128,7 @@ namespace MonitoringSystemApp.Controllers
         }
 
         [HttpPut("{id}/restore")]
+        [Authorize(Roles = RoleNames.Admin)]
         public async Task<IActionResult> Restore(int id)
         {
             await _cameraService.RestoreAsync(id);
@@ -122,10 +136,21 @@ namespace MonitoringSystemApp.Controllers
         }
 
         [HttpDelete("{id}/permanent")]
+        [Authorize(Roles = RoleNames.Admin)]
         public async Task<IActionResult> PermanentDelete(int id)
         {
             await _cameraService.PermanentDeleteAsync(id);
             return NoContent();
         }
+
+        private int GetActingUserId()
+        {
+            var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(claim, out var userId))
+                throw new UnauthorizedAccessException("Invalid user identity.");
+            return userId;
+        }
+
+        private bool IsAdmin() => User.IsInRole(RoleNames.Admin);
     }
 }

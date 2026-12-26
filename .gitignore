@@ -35,3 +35,15 @@ project.assets.json
 
 ## Local image storage
 Images/
+
+## Frigate runtime storage & local test videos
+frigate/storage/
+*.mp4
+
+## Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/
+
+## Local environment & secrets
+.env
+.env.local

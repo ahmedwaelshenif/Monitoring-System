@@ -6,11 +6,11 @@ namespace Application.Interfaces.Services
     public interface ICameraService
     {
         Task CreateAsync(CameraRequestDto dto);
-        Task<CameraResponseDto> GetByIdAsync(int id);
-        Task<CameraStreamInfoDto> GetStreamInfoAsync(int id);
-        Task<PagedResponseDto<CameraResponseDto>> GetAllAsync(int pageNumber, int pageSize, bool isActive);
-        Task<PagedResponseDto<CameraResponseDto>> GetByLabAsync(int labId, int pageNumber, int pageSize, bool? isActive = true);
-        Task<PagedResponseDto<CameraResponseDto>> SearchAsync(CameraFilterDto filter);
+        Task<CameraResponseDto> GetByIdAsync(int id, int userId, bool isAdmin);
+        Task<CameraStreamInfoDto> GetStreamInfoAsync(int id, int userId, bool isAdmin);
+        Task<PagedResponseDto<CameraResponseDto>> GetAllAsync(int pageNumber, int pageSize, bool isActive, int userId, bool isAdmin);
+        Task<PagedResponseDto<CameraResponseDto>> GetByLabAsync(int labId, int pageNumber, int pageSize, bool? isActive, int userId, bool isAdmin);
+        Task<PagedResponseDto<CameraResponseDto>> SearchAsync(CameraFilterDto filter, int userId, bool isAdmin);
         Task UpdateAsync(int id, UpdateCameraDto dto);
         Task AssignLabAsync(int id, int labId);
         Task SoftDeleteAsync(int id);

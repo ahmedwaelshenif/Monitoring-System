@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 const API_KEY = 'monitoring-admin-api-base'
 const TOKEN_KEY = 'monitoring-admin-token'
 const navItems = [
-  ['overview', 'Overview', 'layout-dashboard'], ['labs', 'Labs', 'building'], ['logs', 'Entry logs', 'door-open'],
+  ['overview', 'Overview', 'layout-dashboard'], ['labs', 'Labs', 'building'], ['cameras', 'Cameras', 'camera'], ['logs', 'Entry logs', 'door-open'],
   ['visitors', 'Visitors', 'user-round'], ['accounts', 'Accounts', 'users-round'], ['requests', 'Registration requests', 'clipboard-check'], ['warnings', 'Warnings', 'triangle-alert'],
 ]
 function readRoute() {
@@ -251,6 +251,7 @@ function App() {
       <div className="content">
         {page === 'overview' && <><Overview request={request} refresh={refresh} setPage={goToPage} setLogsPreset={setLogsPreset} setSelectedLab={setSelectedLab} /><CampusPulse request={request} refresh={refresh} openLabDetails={openLabDetails} goToPage={goToPage} openLabs={active => { setLabListingActive(active); goToPage('labs') }} /></>}
         {page === 'labs' && <Labs request={request} refresh={refresh} notify={notify} askConfirm={askConfirm} setSelectedLab={setSelectedLab} goToPage={goToPage} openModal={setModal} openLabDetails={openLabDetails} initialActive={labListingActive} onActiveChange={setLabListingActive} />}
+        {page === 'cameras' && <Cameras request={request} isAdmin={isAdmin} refresh={refresh} notify={notify} askConfirm={askConfirm} />}
         {page === 'lab-detail' && <LabDetails labId={labDetailId} request={request} refresh={refresh} goBack={() => goToPage('labs')} goToPage={goToPage} setSelectedLab={setSelectedLab} />}
         {page === 'logs' && <Logs request={request} apiBase={apiBase} refresh={refresh} selectedLab={selectedLab} setSelectedLab={setSelectedLab} preset={logsPreset} setPreset={setLogsPreset} askConfirm={askConfirm} notify={notify} />}
         {page === 'visitors' && <Visitors request={request} refresh={refresh} notify={notify} askConfirm={askConfirm} />}
@@ -582,7 +583,7 @@ function CampusPulse({ request, refresh, openLabDetails, goToPage, openLabs }) {
   const recentLogs = activity.data?.items ?? []
   const memberCounts = useLoad(async () => Promise.all(rooms.map(async lab => {
     try {
-      const result = await request(`/visitor/${lab.id}?PageNumber=1&PageSize=1`)
+      const result = await request(`/visitor/Lab/${lab.id}?PageNumber=1&PageSize=1`)
       return [lab.id, Number(result?.totalCount ?? 0)]
     } catch { return [lab.id, null] }
   })), [request, refresh, labs.data, page])
@@ -675,7 +676,7 @@ function LabDetails({ labId, request, refresh, goBack, goToPage, setSelectedLab 
     }
     throw new Error(`Lab #${labId} could not be found.`)
   }, [request, refresh, labId])
-  const members = useLoad(() => labId ? request(`/visitor/${labId}?PageNumber=${memberPage}&PageSize=10`) : Promise.resolve({ items: [] }), [request, refresh, labId, memberPage])
+  const members = useLoad(() => labId ? request(`/visitor/Lab/${labId}?PageNumber=${memberPage}&PageSize=10`) : Promise.resolve({ items: [] }), [request, refresh, labId, memberPage])
   const resolveLogMemberId = log => resolveEntryLogMemberId(log)
   const logs = useLoad(() => labId ? request(`/entryLog/ByLab?LabId=${labId}&PageNumber=1&PageSize=5`) : Promise.resolve({ items: [] }), [request, refresh, labId])
 
@@ -1402,6 +1403,432 @@ function WarningModal({ labs, request, onClose, onSaved, onError }) {
   const [busy, setBusy] = useState(false)
   async function submit(e) { e.preventDefault(); setBusy(true); const form = new FormData(e.currentTarget); const body = { labId: Number(form.get('labId')), warning: Number(form.get('warning')) }; try { await request('/warning/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); onSaved() } catch (error) { onError(error) } finally { setBusy(false) } }
   return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}><section className="modal"><div className="modal-heading"><h2>Create warning</h2><button className="icon-button" onClick={onClose}><Icon name="close" size={16} /></button></div>{labs.length ? <form className="form-stack" onSubmit={submit}><label>Lab<select name="labId" required>{labs.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label><label>Alert type<select name="warning"><option value="0">Food or drink detected</option><option value="1">Crowded</option></select></label><div className="modal-actions"><button type="button" className="button button-light" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy}>{busy ? 'Saving…' : 'Create warning'}</button></div></form> : <><Empty>There are no active labs. Add or restore a lab before creating a warning.</Empty><div className="modal-actions"><button className="button button-light" onClick={onClose}>Close</button></div></>}</section></div>
+}
+
+function Cameras({ request, isAdmin, refresh, notify, askConfirm }) {
+  const [page, setPage] = useState(1)
+  const [active, setActive] = useState(true)
+  const [labFilter, setLabFilter] = useState('')
+  const [search, setSearch] = useState('')
+  const [cameraModal, setCameraModal] = useState(null)
+  const [streamCamera, setStreamCamera] = useState(null)
+  const [syncing, setSyncing] = useState(false)
+
+  const labs = useLoad(() => request('/lab/Active?pageNumber=1&pageSize=100'), [request, refresh])
+  const hasSearch = Boolean(search.trim())
+
+  const load = useLoad(() => {
+    if (hasSearch) {
+      const q = new URLSearchParams({
+        PageNumber: String(page),
+        PageSize: '12',
+        Name: search.trim(),
+        IsActive: String(active),
+      })
+      if (labFilter) q.set('LabId', labFilter)
+      return request(`/camera/search?${q}`)
+    }
+    if (labFilter) {
+      return request(`/camera/lab/${labFilter}?pageNumber=${page}&pageSize=12&isActive=${active}`)
+    }
+    return request(`/camera/${active ? 'active' : 'inactive'}?pageNumber=${page}&pageSize=12`)
+  }, [request, refresh, page, active, labFilter, search, hasSearch])
+
+  async function syncFrigateConfig() {
+    setSyncing(true)
+    try {
+      const res = await request('/camera/frigate/sync-config', { method: 'POST' })
+      notify(res?.message || 'Frigate config synced. Restart Frigate container to apply.')
+    } catch (e) {
+      notify(e.message, true)
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  const deactivate = cam => askConfirm({
+    title: 'Deactivate this camera?',
+    message: `${cam.name} will be marked inactive and removed from Frigate on the next config sync.`,
+    confirmText: 'Deactivate',
+    danger: true,
+  }, async () => {
+    try {
+      await request(`/camera/${cam.id}`, { method: 'DELETE' })
+      notify('Camera deactivated.')
+      load.refresh()
+    } catch (e) {
+      notify(e.message, true)
+    }
+  })
+
+  const restore = async cam => {
+    try {
+      await request(`/camera/${cam.id}/restore`, { method: 'PUT' })
+      notify('Camera restored.')
+      load.refresh()
+    } catch (e) {
+      notify(e.message, true)
+    }
+  }
+
+  const permanentDelete = cam => askConfirm({
+    title: 'Permanently delete this camera?',
+    message: `This permanently deletes ${cam.name}. This cannot be undone.`,
+    confirmText: 'Delete permanently',
+    danger: true,
+  }, async () => {
+    try {
+      await request(`/camera/${cam.id}/permanent`, { method: 'DELETE' })
+      notify('Camera permanently deleted.')
+      load.refresh()
+    } catch (e) {
+      notify(e.message, true)
+    }
+  })
+
+  const items = load.data?.items ?? []
+
+  return <>
+    <PageTitle
+      eyebrow="VIDEO MONITORING"
+      title="Cameras"
+      description={isAdmin ? 'Manage RTSP cameras, assign each to a single lab, sync Frigate, and watch live streams.' : 'View and stream cameras for the labs assigned to your account.'}
+      action={isAdmin && <div className="camera-header-actions">
+        <button className="button button-light" disabled={syncing} onClick={syncFrigateConfig}>
+          <Icon name="refresh" size={14} /> {syncing ? 'Syncing…' : 'Sync Frigate config'}
+        </button>
+        <button className="button button-primary" onClick={() => setCameraModal('new')}>
+          <Icon name="plus" size={15} /> Add camera
+        </button>
+      </div>}
+    />
+
+    <Panel
+      title={active ? 'Active cameras' : 'Inactive cameras'}
+      subtitle={load.data ? `${load.data.totalCount} camera${load.data.totalCount === 1 ? '' : 's'} visible` : 'Loading cameras'}
+      action={<div className="panel-controls">
+        <input
+          className="select-control"
+          aria-label="Search camera name"
+          placeholder="Search camera name"
+          value={search}
+          onChange={e => { setSearch(e.target.value); setPage(1) }}
+        />
+        <select
+          className="select-control"
+          aria-label="Filter by lab"
+          value={labFilter}
+          onChange={e => { setLabFilter(e.target.value); setPage(1) }}
+        >
+          <option value="">All accessible labs</option>
+          {labs.data?.items?.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+        </select>
+        <button className="button button-light" onClick={() => { setActive(x => !x); setPage(1) }}>
+          {active ? 'Show inactive' : 'Show active'}
+        </button>
+      </div>}
+    >
+      {load.error ? <ErrorBox message={load.error} retry={load.refresh} /> : load.loading ? <div className="loading">Loading cameras…</div> : items.length ? <>
+        <div className="camera-grid">
+          {items.map(cam => <article className="camera-card" key={cam.id}>
+            <div className="camera-card-top">
+              <div className="camera-title-row">
+                <span className="lab-avatar"><Icon name="camera" size={17} /></span>
+                <div>
+                  <strong>{cam.name}</strong>
+                  <small>{cam.labName || `Lab #${cam.labId}`} · Channel {cam.channel}</small>
+                </div>
+              </div>
+              <span className={`access-state ${cam.isActive ? 'is-active' : 'is-inactive'}`}>
+                <i />{cam.isActive ? 'Active' : 'Inactive'}
+              </span>
+            </div>
+
+            <div className="camera-meta">
+              <span><small>Frigate key</small><code>{cam.frigateName}</code></span>
+              <span><small>Transport</small><strong>{cam.useTcp ? 'RTSP / TCP' : 'RTSP / UDP'}</strong></span>
+            </div>
+
+            <div className="camera-card-actions">
+              <button className="button button-primary small" onClick={() => setStreamCamera(cam)}>
+                Watch stream
+              </button>
+              {isAdmin && active && <>
+                <button className="icon-button" title="Edit camera" onClick={() => setCameraModal(cam)}>
+                  <Icon name="edit" size={15} />
+                </button>
+                <button className="icon-button danger" title="Deactivate camera" onClick={() => deactivate(cam)}>
+                  <Icon name="trash" size={15} />
+                </button>
+              </>}
+              {isAdmin && !active && <>
+                <button className="button button-light small" onClick={() => restore(cam)}>Restore</button>
+                <button className="button button-danger small" onClick={() => permanentDelete(cam)}>Delete</button>
+              </>}
+            </div>
+          </article>)}
+        </div>
+        <Pager page={page} total={load.data.totalPages} onPage={setPage} />
+      </> : <Empty>No cameras found. {isAdmin ? 'Add a camera to begin streaming.' : 'No cameras are assigned to your labs yet.'}</Empty>}
+    </Panel>
+
+    {cameraModal && <CameraModal
+      item={cameraModal === 'new' ? null : cameraModal}
+      labs={labs.data?.items || []}
+      request={request}
+      onClose={() => setCameraModal(null)}
+      onSaved={() => {
+        setCameraModal(null)
+        load.refresh()
+        notify(cameraModal === 'new' ? 'Camera added.' : 'Camera updated.')
+      }}
+      onError={e => notify(e.message, true)}
+    />}
+
+    {streamCamera && <CameraStreamModal
+      camera={streamCamera}
+      request={request}
+      notify={notify}
+      onClose={() => setStreamCamera(null)}
+    />}
+  </>
+}
+
+function CameraModal({ item, labs, request, onClose, onSaved, onError }) {
+  const [busy, setBusy] = useState(false)
+  async function submit(e) {
+    e.preventDefault()
+    setBusy(true)
+    const form = new FormData(e.currentTarget)
+    const password = String(form.get('password') || '')
+    const body = {
+      name: String(form.get('name') || '').trim(),
+      frigateName: String(form.get('frigateName') || '').trim(),
+      rtspUrl: String(form.get('rtspUrl') || '').trim(),
+      channel: Number(form.get('channel')),
+      useTcp: form.get('useTcp') === 'on',
+      labId: Number(form.get('labId')),
+      ...(item ? (password ? { password } : {}) : { password }),
+    }
+    try {
+      await request(item ? `/camera/${item.id}` : '/camera/create', {
+        method: item ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      onSaved()
+    } catch (err) {
+      onError(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && !busy && onClose()}>
+    <section className="modal modal-wide" role="dialog" aria-modal="true" aria-label={item ? 'Edit camera' : 'Add camera'}>
+      <div className="modal-heading">
+        <div>
+          <span className="eyebrow">CAMERA CONFIGURATION</span>
+          <h2>{item ? `Edit ${item.name}` : 'Add camera'}</h2>
+        </div>
+        <button className="icon-button" onClick={onClose} disabled={busy}><Icon name="close" size={16} /></button>
+      </div>
+      {labs.length ? <form className="form-stack" onSubmit={submit}>
+        <div className="form-grid">
+          <label>Camera name<input name="name" required defaultValue={item?.name || ''} placeholder="Lab 1 Camera 1" /></label>
+          <label>Frigate key<input name="frigateName" required defaultValue={item?.frigateName || ''} placeholder="lab1_cam1" /></label>
+        </div>
+        <label>RTSP URL<input name="rtspUrl" required defaultValue={item?.rtspUrl || ''} placeholder="rtsp://mediamtx:8554/lab1_cam1" /></label>
+        <div className="form-grid">
+          <label>Channel<input name="channel" type="number" min="1" required defaultValue={item?.channel ?? 1} /></label>
+          <label>Assigned lab (one lab only)
+            <select name="labId" required defaultValue={item?.labId ?? labs[0].id}>
+              {labs.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+          </label>
+        </div>
+        <label>
+          Password {item ? '(leave blank to keep current)' : ''}
+          <input name="password" type="password" required={!item} placeholder={item ? 'Unchanged' : 'Camera RTSP password'} />
+        </label>
+        <label className="check-row">
+          <input name="useTcp" type="checkbox" defaultChecked={item ? item.useTcp : true} />
+          <span><strong>Use RTSP over TCP</strong><small>Recommended for reliable streaming and Frigate ingestion.</small></span>
+        </label>
+        <div className="modal-actions">
+          <button type="button" className="button button-light" onClick={onClose} disabled={busy}>Cancel</button>
+          <button className="button button-primary" disabled={busy}>{busy ? 'Saving…' : item ? 'Save changes' : 'Add camera'}</button>
+        </div>
+      </form> : <>
+        <Empty>There are no active labs. Create a lab before adding a camera.</Empty>
+        <div className="modal-actions"><button className="button button-light" onClick={onClose}>Close</button></div>
+      </>}
+    </section>
+  </div>
+}
+
+function CameraStreamModal({ camera, request, notify, onClose }) {
+  const [mode, setMode] = useState('snapshot')
+  const [tick, setTick] = useState(0)
+  const [webrtcState, setWebrtcState] = useState('idle')
+  const [webrtcError, setWebrtcError] = useState('')
+  const videoRef = useRef(null)
+  const pcRef = useRef(null)
+
+  const streamInfo = useLoad(() => request(`/camera/${camera.id}/stream-info`), [request, camera.id])
+  const info = streamInfo.data
+  const toProxyUrl = url => {
+    if (!url || !import.meta.env.DEV) return url
+    try {
+      const parsed = new URL(url)
+      return `/frigate${parsed.pathname}${parsed.search}`
+    } catch {
+      return url
+    }
+  }
+  const effectiveSnapshotUrl = toProxyUrl(info?.snapshotUrl)
+  const effectiveWebRtcUrl = toProxyUrl(
+    info?.webRtcUrl?.replace('/live/webrtc/api/webrtc', '/api/go2rtc/webrtc')
+  )
+
+  useEffect(() => {
+    if (mode !== 'snapshot' || !effectiveSnapshotUrl) return
+    const id = window.setInterval(() => setTick(t => t + 1), 1000)
+    return () => window.clearInterval(id)
+  }, [mode, effectiveSnapshotUrl])
+
+  useEffect(() => {
+    if (mode !== 'webrtc' || !effectiveWebRtcUrl) return
+    let cancelled = false
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] })
+    pcRef.current = pc
+    setWebrtcState('connecting')
+    setWebrtcError('')
+
+    pc.addTransceiver('video', { direction: 'recvonly' })
+    pc.ontrack = event => {
+      if (!cancelled && videoRef.current) {
+        videoRef.current.srcObject = event.streams[0] || new MediaStream([event.track])
+        videoRef.current.play?.().catch(() => {})
+        setWebrtcState('live')
+      }
+    }
+    pc.onconnectionstatechange = () => {
+      if (!cancelled && (pc.connectionState === 'failed' || pc.connectionState === 'disconnected')) {
+        setWebrtcState('error')
+        setWebrtcError('WebRTC connection failed. Restart Frigate to apply go2rtc candidates (127.0.0.1:8555).')
+      }
+    }
+
+    ;(async () => {
+      try {
+        const offer = await pc.createOffer()
+        await pc.setLocalDescription(offer)
+
+        // Wait briefly for ICE candidates so go2rtc gets a complete SDP offer.
+        if (pc.iceGatheringState !== 'complete') {
+          await new Promise(resolve => {
+            const timeout = window.setTimeout(resolve, 1500)
+            const onChange = () => {
+              if (pc.iceGatheringState === 'complete') {
+                window.clearTimeout(timeout)
+                pc.removeEventListener('icegatheringstatechange', onChange)
+                resolve()
+              }
+            }
+            pc.addEventListener('icegatheringstatechange', onChange)
+          })
+        }
+
+        const res = await fetch(effectiveWebRtcUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/sdp' },
+          body: pc.localDescription?.sdp || offer.sdp,
+        })
+        if (!res.ok) throw new Error(`WebRTC handshake failed (${res.status}). Switch to Live Snapshot or open Frigate UI.`)
+        const answerSdp = await res.text()
+        if (!cancelled) {
+          await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp })
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setWebrtcState('error')
+          setWebrtcError(err.message)
+        }
+      }
+    })()
+
+    return () => {
+      cancelled = true
+      pc.close()
+      pcRef.current = null
+    }
+  }, [mode, effectiveWebRtcUrl])
+
+  const copyUrl = async (label, url) => {
+    try {
+      await navigator.clipboard.writeText(url)
+      notify(`${label} URL copied.`)
+    } catch {
+      notify('Could not copy URL.', true)
+    }
+  }
+
+  const frigateUiBase = info?.snapshotUrl ? new URL(info.snapshotUrl).origin : 'http://localhost:5050'
+
+  return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}>
+    <section className="modal modal-wide stream-modal" role="dialog" aria-modal="true" aria-label={`Live stream: ${camera.name}`}>
+      <div className="modal-heading">
+        <div>
+          <span className="eyebrow">LIVE STREAM · {camera.labName || `LAB #${camera.labId}`}</span>
+          <h2>{camera.name}</h2>
+        </div>
+        <button className="icon-button" aria-label="Close" onClick={onClose}><Icon name="close" size={16} /></button>
+      </div>
+
+      {streamInfo.error ? <ErrorBox message={streamInfo.error} retry={streamInfo.refresh} /> : streamInfo.loading || !info ? <div className="loading">Loading stream details…</div> : <>
+        <div className="stream-mode-bar">
+          <div className="stream-tabs">
+            <button className={`button small ${mode === 'snapshot' ? 'button-primary' : 'button-light'}`} onClick={() => setMode('snapshot')}>
+              Live Snapshot (1s)
+            </button>
+            <button className={`button small ${mode === 'webrtc' ? 'button-primary' : 'button-light'}`} onClick={() => setMode('webrtc')}>
+              WebRTC Live
+            </button>
+          </div>
+          <a className="button button-light small" href={frigateUiBase} target="_blank" rel="noreferrer">
+            Open Frigate UI <Icon name="arrow-up-right" size={13} />
+          </a>
+        </div>
+
+        <div className="stream-viewport">
+          {mode === 'snapshot' && <img
+            src={`${effectiveSnapshotUrl}?t=${tick}`}
+            alt={`Live snapshot for ${camera.name}`}
+            onError={() => {}}
+          />}
+          {mode === 'webrtc' && <>
+            <video ref={videoRef} autoPlay playsInline muted controls />
+            {webrtcState === 'connecting' && <div className="stream-overlay">Connecting WebRTC stream…</div>}
+            {webrtcState === 'error' && <div className="stream-overlay is-error">{webrtcError || 'WebRTC connection failed.'}</div>}
+          </>}
+        </div>
+
+        <div className="stream-urls">
+          {[
+            ['WebRTC', info.webRtcUrl],
+            ['MSE', info.mseUrl],
+            ['HLS', info.hlsUrl],
+            ['Snapshot', info.snapshotUrl],
+          ].map(([label, url]) => <div className="stream-url-row" key={label}>
+            <small>{label}</small>
+            <code>{url}</code>
+            <button className="button button-light small" onClick={() => copyUrl(label, url)}>Copy</button>
+          </div>)}
+        </div>
+      </>}
+    </section>
+  </div>
 }
 
 export default App

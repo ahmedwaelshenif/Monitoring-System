@@ -1,6 +1,6 @@
 mqtt:
   enabled: true
-  host: "mosquitto"
+  host: mosquitto
   port: 1883
 
 detectors:
@@ -8,9 +8,13 @@ detectors:
     type: cpu
 
 go2rtc:
+  webrtc:
+    candidates:
+      - 127.0.0.1:8555
+      - stun:8555
   streams:
     lab1_cam1:
-      - "rtsp://mediamtx:8554/lab1_cam1#transport=tcp"
+      - rtsp://mediamtx:8554/lab1_cam1#transport=tcp
 
 cameras:
   lab1_cam1:
@@ -32,17 +36,20 @@ cameras:
         - person
     record:
       enabled: true
-      retain:
-        days: 3
-        mode: motion
-      events:
+      alerts:
         retain:
-          default: 7
-          mode: active_objects
+          days: 7
+      detections:
+        retain:
+          days: 7
+      continuous:
+        days: 0
+      motion:
+        days: 3
     snapshots:
       enabled: true
       bounding_box: true
       retain:
         default: 7
 
-version: 0.14
+version: 0.18-0

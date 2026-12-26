@@ -23,6 +23,9 @@ public sealed class ApiExceptionHandler : IExceptionHandler
             UnauthorizedAccessException =>
                 (StatusCodes.Status401Unauthorized, "Unauthorized", exception.Message),
 
+            ForbiddenException =>
+                (StatusCodes.Status403Forbidden, "Forbidden", exception.Message),
+
             KeyNotFoundException =>
                 (StatusCodes.Status404NotFound, "Resource not found", exception.Message),
 

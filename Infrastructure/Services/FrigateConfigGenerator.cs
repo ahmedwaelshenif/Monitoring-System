@@ -3,6 +3,7 @@ using Domain.Entities;
 using Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using System.Text;
 
 namespace Infrastructure.Services
@@ -12,15 +13,21 @@ namespace Infrastructure.Services
         private readonly AppDbContext _dbContext;
         private readonly ICameraPasswordProtector _passwordProtector;
         private readonly IConfiguration _configuration;
+        private readonly IHttpClientFactory _httpClientFactory;
+        private readonly ILogger<FrigateConfigGenerator> _logger;
 
         public FrigateConfigGenerator(
             AppDbContext dbContext,
             ICameraPasswordProtector passwordProtector,
-            IConfiguration configuration)
+            IConfiguration configuration,
+            IHttpClientFactory httpClientFactory,
+            ILogger<FrigateConfigGenerator> logger)
         {
             _dbContext = dbContext;
             _passwordProtector = passwordProtector;
             _configuration = configuration;
+            _httpClientFactory = httpClientFactory;
+            _logger = logger;
         }
 
         public async Task<string> GenerateYamlAsync(CancellationToken cancellationToken = default)
@@ -37,6 +44,7 @@ namespace Infrastructure.Services
             var detectFps = _configuration.GetValue("Frigate:DetectFps", 5);
             var motionRetainDays = _configuration.GetValue("Frigate:MotionRetainDays", 3);
             var eventRetainDays = _configuration.GetValue("Frigate:EventRetainDays", 7);
+            var webrtcCandidate = _configuration["Frigate:WebRtcCandidate"] ?? "127.0.0.1:8555";
 
             var sb = new StringBuilder();
 
@@ -52,6 +60,10 @@ namespace Infrastructure.Services
             sb.AppendLine();
 
             sb.AppendLine("go2rtc:");
+            sb.AppendLine("  webrtc:");
+            sb.AppendLine("    candidates:");
+            sb.AppendLine($"      - {webrtcCandidate}");
+            sb.AppendLine("      - stun:8555");
             sb.AppendLine("  streams:");
             if (cameras.Count == 0)
             {
@@ -104,13 +116,16 @@ namespace Infrastructure.Services
                     sb.AppendLine("        - person");
                     sb.AppendLine("    record:");
                     sb.AppendLine("      enabled: true");
-                    sb.AppendLine("      retain:");
-                    sb.AppendLine($"        days: {motionRetainDays}");
-                    sb.AppendLine("        mode: motion");
-                    sb.AppendLine("      events:");
+                    sb.AppendLine("      alerts:");
                     sb.AppendLine("        retain:");
-                    sb.AppendLine($"          default: {eventRetainDays}");
-                    sb.AppendLine("          mode: active_objects");
+                    sb.AppendLine($"          days: {eventRetainDays}");
+                    sb.AppendLine("      detections:");
+                    sb.AppendLine("        retain:");
+                    sb.AppendLine($"          days: {eventRetainDays}");
+                    sb.AppendLine("      continuous:");
+                    sb.AppendLine("        days: 0");
+                    sb.AppendLine("      motion:");
+                    sb.AppendLine($"        days: {motionRetainDays}");
                     sb.AppendLine("    snapshots:");
                     sb.AppendLine("      enabled: true");
                     sb.AppendLine("      bounding_box: true");
@@ -119,7 +134,7 @@ namespace Infrastructure.Services
                 }
             }
             sb.AppendLine();
-            sb.AppendLine("version: 0.14");
+            sb.AppendLine("version: 0.18-0");
 
             return sb.ToString();
         }
@@ -140,6 +155,41 @@ namespace Infrastructure.Services
             return fullPath;
         }
 
+        public async Task<bool> RestartFrigateAsync(CancellationToken cancellationToken = default)
+        {
+            var baseUrl = (_configuration["Frigate:BaseUrl"] ?? "http://localhost:5050").TrimEnd('/');
+            var restartUrl = $"{baseUrl}/api/restart";
+
+            try
+            {
+                using var client = _httpClientFactory.CreateClient();
+                client.Timeout = TimeSpan.FromSeconds(10);
+
+                using var response = await client.PostAsync(restartUrl, content: null, cancellationToken);
+                if (response.IsSuccessStatusCode)
+                {
+                    _logger.LogInformation("Triggered Frigate restart via {RestartUrl}.", restartUrl);
+                    return true;
+                }
+
+                _logger.LogWarning("Frigate restart returned HTTP {StatusCode} from {RestartUrl}.",
+                    (int)response.StatusCode, restartUrl);
+                return false;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not restart Frigate via {RestartUrl}. Ensure Frigate is running.", restartUrl);
+                return false;
+            }
+        }
+
+        public async Task<(string ConfigPath, bool RestartTriggered)> SyncAndRestartAsync(CancellationToken cancellationToken = default)
+        {
+            var configPath = await WriteConfigFileAsync(cancellationToken);
+            var restarted = await RestartFrigateAsync(cancellationToken);
+            return (configPath, restarted);
+        }
+
         private string BuildAuthenticatedRtspUrl(Camera camera)
         {
             if (string.IsNullOrWhiteSpace(camera.EncryptedPassword))
@@ -148,8 +198,6 @@ namespace Infrastructure.Services
             var uri = new Uri(camera.RtspUrl);
             if (string.IsNullOrWhiteSpace(uri.UserInfo))
             {
-                // No username in RtspUrl (e.g., local unauthenticated MediaMTX test stream).
-                // Keep URL as-is so test streams work seamlessly.
                 return camera.RtspUrl;
             }
 
