@@ -68,6 +68,8 @@ public static class DependencyInjection
         services.AddScoped<IEmailService, EmailService>();
         services.AddScoped<ITokenService, JwtTokenService>();
         services.AddSingleton<IImageStorage, ImageStorage>();
+        services.AddSingleton<ICameraPasswordProtector, CameraPasswordProtector>();
+        services.AddScoped<IFrigateConfigGenerator, FrigateConfigGenerator>();
 
         // Background Workers
         services.AddHostedService<LogRotationBackgroundService>();

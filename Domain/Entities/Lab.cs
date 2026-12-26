@@ -18,6 +18,7 @@ namespace Domain.Entities
         public bool Active { get; set; } = true;
         public ICollection<Visitor> Visitors { get; set; } = new List<Visitor>();
         public ICollection<DashboardAccount> AccessAccounts { get; set; } = new List<DashboardAccount>();
+        public ICollection<Camera> Cameras { get; set; } = new List<Camera>();
 
     }
 }

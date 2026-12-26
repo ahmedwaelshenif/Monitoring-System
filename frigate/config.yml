@@ -1,0 +1,48 @@
+mqtt:
+  enabled: true
+  host: "mosquitto"
+  port: 1883
+
+detectors:
+  cpu1:
+    type: cpu
+
+go2rtc:
+  streams:
+    lab1_cam1:
+      - "rtsp://mediamtx:8554/lab1_cam1#transport=tcp"
+
+cameras:
+  lab1_cam1:
+    enabled: true
+    ffmpeg:
+      input_args:
+        - -rtsp_transport
+        - tcp
+      inputs:
+        - path: rtsp://127.0.0.1:8554/lab1_cam1
+          roles:
+            - detect
+            - record
+    detect:
+      enabled: true
+      fps: 5
+    objects:
+      track:
+        - person
+    record:
+      enabled: true
+      retain:
+        days: 3
+        mode: motion
+      events:
+        retain:
+          default: 7
+          mode: active_objects
+    snapshots:
+      enabled: true
+      bounding_box: true
+      retain:
+        default: 7
+
+version: 0.14

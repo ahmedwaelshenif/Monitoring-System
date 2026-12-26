@@ -14,6 +14,7 @@ public class AppDbContext : IdentityDbContext<DashboardAccount, IdentityRole<int
     public DbSet<EntryLog> EntryLogs { get; set; }
     public DbSet<Warning> Warnings { get; set; }
     public DbSet<LogRotationConfig> LogRotationConfigs { get; set; }
+    public DbSet<Camera> Cameras { get; set; }
 
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
     {
@@ -103,5 +104,19 @@ public class AppDbContext : IdentityDbContext<DashboardAccount, IdentityRole<int
             .WithMany()
             .HasForeignKey(w => w.LabId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<Camera>()
+            .HasOne(c => c.Lab)
+            .WithMany(l => l.Cameras)
+            .HasForeignKey(c => c.LabId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Camera>()
+            .HasIndex(c => c.FrigateName)
+            .IsUnique();
+
+        modelBuilder.Entity<Camera>()
+            .HasIndex(c => new { c.LabId, c.Channel })
+            .IsUnique();
     }
 }
